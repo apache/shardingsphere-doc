@@ -185,6 +185,8 @@ do
       -e '/horsey\.css/d' \
       -e 's#<a href="https://travis-ci.org/apache/shardingsphere-elasticjob"><img src="[^"]*" alt="Build Status"></a>##' \
       -e 's#<a href="https://coveralls.io/github/apache/shardingsphere-elasticjob?branch=master"><img src="[^"]*" alt="Coverage Status"></a>##' \
+    -e 's#<a href="https://starchart.cc/apache/shardingsphere-elasticjob"><img src="[^"]*" alt="[^"]*"></a>##' \
+    -e 's#<a href="https://maven-badges.herokuapp.com/maven-central/org.apache.shardingsphere.elasticjob/elasticjob"><img src="[^"]*" alt="[^"]*"></a>##' \
       -e 's|https://shardingsphere.apache.org/elasticjob/current/|https://shardingsphere.apache.org/elasticjob/'$tag'/|g' {} \;
     # 3.0.5 has no user-manual/elasticjob/ directory, but its pages still link there
     if [ "$tag" = "3.0.5" ] ; then

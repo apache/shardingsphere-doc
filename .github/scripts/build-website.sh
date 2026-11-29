@@ -143,7 +143,7 @@ set +e
 echo "[2] ====>>>> process shardingsphere-elasticjob/docs"
 echo git clone https://github.com/apache/shardingsphere-elasticjob
 
-git clone --filter=blob:none --no-single-branch https://github.com/apache/shardingsphere-elasticjob _elasticjob 
+git clone --filter=blob:none --no-single-branch https://github.com/apache/shardingsphere-elasticjob _elasticjob || rm -rf _elasticjob
 
 # ------------------------- build released docs --------------------------------------
 ej_skipped=0

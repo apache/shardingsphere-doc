@@ -3565,11 +3565,11 @@
 <tr class="b">
 <td>org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.java</td>
 <td>shardingsphere-parser-sql-engine-opengauss</td>
-<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.html#L1074">1074</a></td></tr>
+<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.html#L1078">1078</a></td></tr>
 <tr class="a">
 <td>org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.java</td>
 <td>shardingsphere-parser-sql-engine-postgresql</td>
-<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.html#L1526">1526</a></td></tr>
+<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.html#L1530">1530</a></td></tr>
 <tr class="b">
 <td colspan="3">
 <pre>return new FetchStatement(getDatabaseType(), (CursorNameSegment) visit(ctx.cursorName()), null == ctx.direction() ? null : (DirectionSegment) visit(ctx.direction()));
@@ -4128,11 +4128,11 @@
 <tr class="b">
 <td>org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.java</td>
 <td>shardingsphere-parser-sql-engine-opengauss</td>
-<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.html#L592">592</a></td></tr>
+<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.html#L596">596</a></td></tr>
 <tr class="a">
 <td>org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.java</td>
 <td>shardingsphere-parser-sql-engine-postgresql</td>
-<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.html#L861">861</a></td></tr>
+<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.html#L865">865</a></td></tr>
 <tr class="b">
 <td colspan="3">
 <pre>return result;
@@ -4219,6 +4219,77 @@
     
     @Override
     public ASTNode visitCreateFunction(final CreateFunctionContext ctx) {</pre></td></tr></table>
+<table class="table table-striped">
+<tr class="a">
+<th>File</th>
+<th>Project</th>
+<th>Line</th></tr>
+<tr class="b">
+<td>org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.java</td>
+<td>shardingsphere-parser-sql-engine-opengauss</td>
+<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.html#L443">443</a></td></tr>
+<tr class="a">
+<td>org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.java</td>
+<td>shardingsphere-parser-sql-engine-postgresql</td>
+<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.html#L663">663</a></td></tr>
+<tr class="b">
+<td colspan="3">
+<pre>return new AlterDomainStatement(getDatabaseType());
+    }
+    
+    @Override
+    public ASTNode visitRenameTableSpecification(final RenameTableSpecificationContext ctx) {
+        RenameTableDefinitionSegment result = new RenameTableDefinitionSegment(ctx.start.getStartIndex(), ctx.stop.getStopIndex());
+        TableNameSegment tableName = new TableNameSegment(ctx.identifier().start.getStartIndex(), ctx.identifier().stop.getStopIndex(), (IdentifierValue) visit(ctx.identifier()));
+        result.setRenameTable(new SimpleTableSegment(tableName));
+        return result;
+    }
+    
+    @Override
+    public ASTNode visitAddColumnSpecification(final AddColumnSpecificationContext ctx) {
+        CollectionValue&lt;AddColumnDefinitionSegment&gt; result = new CollectionValue&lt;&gt;();
+        ColumnDefinitionContext columnDefinition = ctx.columnDefinition();
+        if (null != columnDefinition) {
+            AddColumnDefinitionSegment addColumnDefinition = new AddColumnDefinitionSegment(
+                    ctx.columnDefinition().getStart().getStartIndex(), columnDefinition.getStop().getStopIndex(), Collections.singleton((ColumnDefinitionSegment) visit(columnDefinition)));
+            addColumnDefinition.setIfNotExists(null != ctx.ifNotExists());
+            result.getValue().add(addColumnDefinition);
+        }
+        return result;
+    }
+    
+    @Override
+    public ASTNode visitColumnDefinition(final ColumnDefinitionContext ctx) {
+        ColumnSegment column = (ColumnSegment) visit(ctx.columnName());
+        DataTypeSegment dataType = (DataTypeSegment) visit(ctx.dataType());
+        boolean isPrimaryKey = ctx.columnConstraint().stream().anyMatch(each -&gt; null != each.columnConstraintOption() &amp;&amp; null != each.columnConstraintOption().primaryKey());
+        boolean isNotNull = ctx.columnConstraint().stream().anyMatch(each -&gt; null != each.columnConstraintOption().NOT() &amp;&amp; null != each.columnConstraintOption().NULL());
+        ColumnDefinitionSegment result = new ColumnDefinitionSegment(ctx.getStart().getStartIndex(), ctx.getStop().getStopIndex(), column, dataType, isPrimaryKey, isNotNull, getText(ctx));
+        for (ColumnConstraintContext each : ctx.columnConstraint()) {
+            if (null != each.columnConstraintOption().tableName()) {
+                result.getReferencedTables().add((SimpleTableSegment) visit(each.columnConstraintOption().tableName()));
+            }
+        }
+        return result;
+    }
+    
+    private String getText(final ParserRuleContext ctx) {
+        return ctx.start.getInputStream().getText(new Interval(ctx.start.getStartIndex(), ctx.stop.getStopIndex()));
+    }
+    
+    @Override
+    public ASTNode visitTableConstraintUsingIndex(final TableConstraintUsingIndexContext ctx) {
+        ConstraintDefinitionSegment result = new ConstraintDefinitionSegment(ctx.getStart().getStartIndex(), ctx.getStop().getStopIndex());
+        if (null != ctx.constraintName()) {
+            result.setConstraintName((ConstraintSegment) visit(ctx.constraintName()));
+        }
+        if (null != ctx.indexName()) {
+            result.setIndexName((IndexSegment) visit(ctx.indexName()));
+        }
+        return result;
+    }
+    
+    @SuppressWarnings(&quot;unchecked&quot;)</pre></td></tr></table>
 <table class="table table-striped">
 <tr class="a">
 <th>File</th>
@@ -4487,76 +4558,6 @@
         if (null != ctx.separatorName()) {
             separator = new StringLiteralValue(ctx.separatorName().string_().getText()).getValue();
         }</pre></td></tr></table>
-<table class="table table-striped">
-<tr class="a">
-<th>File</th>
-<th>Project</th>
-<th>Line</th></tr>
-<tr class="b">
-<td>org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.java</td>
-<td>shardingsphere-parser-sql-engine-opengauss</td>
-<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.html#L443">443</a></td></tr>
-<tr class="a">
-<td>org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.java</td>
-<td>shardingsphere-parser-sql-engine-postgresql</td>
-<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.html#L663">663</a></td></tr>
-<tr class="b">
-<td colspan="3">
-<pre>return new AlterDomainStatement(getDatabaseType());
-    }
-    
-    @Override
-    public ASTNode visitRenameTableSpecification(final RenameTableSpecificationContext ctx) {
-        RenameTableDefinitionSegment result = new RenameTableDefinitionSegment(ctx.start.getStartIndex(), ctx.stop.getStopIndex());
-        TableNameSegment tableName = new TableNameSegment(ctx.identifier().start.getStartIndex(), ctx.identifier().stop.getStopIndex(), (IdentifierValue) visit(ctx.identifier()));
-        result.setRenameTable(new SimpleTableSegment(tableName));
-        return result;
-    }
-    
-    @Override
-    public ASTNode visitAddColumnSpecification(final AddColumnSpecificationContext ctx) {
-        CollectionValue&lt;AddColumnDefinitionSegment&gt; result = new CollectionValue&lt;&gt;();
-        ColumnDefinitionContext columnDefinition = ctx.columnDefinition();
-        if (null != columnDefinition) {
-            AddColumnDefinitionSegment addColumnDefinition = new AddColumnDefinitionSegment(
-                    ctx.columnDefinition().getStart().getStartIndex(), columnDefinition.getStop().getStopIndex(), Collections.singleton((ColumnDefinitionSegment) visit(columnDefinition)));
-            result.getValue().add(addColumnDefinition);
-        }
-        return result;
-    }
-    
-    @Override
-    public ASTNode visitColumnDefinition(final ColumnDefinitionContext ctx) {
-        ColumnSegment column = (ColumnSegment) visit(ctx.columnName());
-        DataTypeSegment dataType = (DataTypeSegment) visit(ctx.dataType());
-        boolean isPrimaryKey = ctx.columnConstraint().stream().anyMatch(each -&gt; null != each.columnConstraintOption() &amp;&amp; null != each.columnConstraintOption().primaryKey());
-        boolean isNotNull = ctx.columnConstraint().stream().anyMatch(each -&gt; null != each.columnConstraintOption().NOT() &amp;&amp; null != each.columnConstraintOption().NULL());
-        ColumnDefinitionSegment result = new ColumnDefinitionSegment(ctx.getStart().getStartIndex(), ctx.getStop().getStopIndex(), column, dataType, isPrimaryKey, isNotNull, getText(ctx));
-        for (ColumnConstraintContext each : ctx.columnConstraint()) {
-            if (null != each.columnConstraintOption().tableName()) {
-                result.getReferencedTables().add((SimpleTableSegment) visit(each.columnConstraintOption().tableName()));
-            }
-        }
-        return result;
-    }
-    
-    private String getText(final ParserRuleContext ctx) {
-        return ctx.start.getInputStream().getText(new Interval(ctx.start.getStartIndex(), ctx.stop.getStopIndex()));
-    }
-    
-    @Override
-    public ASTNode visitTableConstraintUsingIndex(final TableConstraintUsingIndexContext ctx) {
-        ConstraintDefinitionSegment result = new ConstraintDefinitionSegment(ctx.getStart().getStartIndex(), ctx.getStop().getStopIndex());
-        if (null != ctx.constraintName()) {
-            result.setConstraintName((ConstraintSegment) visit(ctx.constraintName()));
-        }
-        if (null != ctx.indexName()) {
-            result.setIndexName((IndexSegment) visit(ctx.indexName()));
-        }
-        return result;
-    }
-    
-    @SuppressWarnings(&quot;unchecked&quot;)</pre></td></tr></table>
 <table class="table table-striped">
 <tr class="a">
 <th>File</th>
@@ -6797,11 +6798,11 @@
 <tr class="b">
 <td>org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.java</td>
 <td>shardingsphere-parser-sql-engine-opengauss</td>
-<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.html#L1009">1009</a></td></tr>
+<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.html#L1013">1013</a></td></tr>
 <tr class="a">
 <td>org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.java</td>
 <td>shardingsphere-parser-sql-engine-postgresql</td>
-<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.html#L1378">1378</a></td></tr>
+<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.html#L1382">1382</a></td></tr>
 <tr class="b">
 <td colspan="3">
 <pre>return commentOnColumn(ctx);
@@ -7702,6 +7703,57 @@
 <th>Project</th>
 <th>Line</th></tr>
 <tr class="b">
+<td>org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.java</td>
+<td>shardingsphere-parser-sql-engine-opengauss</td>
+<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.html#L509">509</a></td></tr>
+<tr class="a">
+<td>org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.java</td>
+<td>shardingsphere-parser-sql-engine-postgresql</td>
+<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.html#L755">755</a></td></tr>
+<tr class="b">
+<td colspan="3">
+<pre>result.setReferencedTable((SimpleTableSegment) visit(ctx.tableConstraintOption().tableName()));
+        }
+        return result;
+    }
+    
+    @Override
+    public ASTNode visitModifyColumnSpecification(final ModifyColumnSpecificationContext ctx) {
+        // TODO visit pk and table ref
+        ColumnSegment column = (ColumnSegment) visit(ctx.modifyColumn().columnName());
+        DataTypeSegment dataType = null == ctx.dataType() ? null : (DataTypeSegment) visit(ctx.dataType());
+        boolean isNotNull = null != ctx.SET() &amp;&amp; null != ctx.NOT() &amp;&amp; null != ctx.NULL();
+        ColumnDefinitionSegment columnDefinition = new ColumnDefinitionSegment(ctx.getStart().getStartIndex(), ctx.getStop().getStopIndex(), column, dataType, false, isNotNull, getText(ctx));
+        return new ModifyColumnDefinitionSegment(ctx.getStart().getStartIndex(), ctx.getStop().getStopIndex(), columnDefinition);
+    }
+    
+    @Override
+    public ASTNode visitDropColumnSpecification(final DropColumnSpecificationContext ctx) {
+        DropColumnDefinitionSegment result = new DropColumnDefinitionSegment(ctx.getStart().getStartIndex(), ctx.getStop().getStopIndex(),
+                Collections.singleton((ColumnSegment) visit(ctx.columnName())));
+        result.setIfExists(null != ctx.ifExists());
+        return result;
+    }
+    
+    @Override
+    public ASTNode visitRenameColumnSpecification(final RenameColumnSpecificationContext ctx) {
+        return new RenameColumnSegment(ctx.getStart().getStartIndex(), ctx.getStop().getStopIndex(), (ColumnSegment) visit(ctx.columnName(0)), (ColumnSegment) visit(ctx.columnName(1)));
+    }
+    
+    @SuppressWarnings(&quot;unchecked&quot;)
+    @Override
+    public ASTNode visitDropTable(final DropTableContext ctx) {
+        boolean containsCascade = null != ctx.dropTableOpt() &amp;&amp; null != ctx.dropTableOpt().CASCADE();
+        return new DropTableStatement(getDatabaseType(), ((CollectionValue&lt;SimpleTableSegment&gt;) visit(ctx.tableNames())).getValue(), null != ctx.ifExists(), containsCascade);
+    }
+    
+    @SuppressWarnings(&quot;unchecked&quot;)</pre></td></tr></table>
+<table class="table table-striped">
+<tr class="a">
+<th>File</th>
+<th>Project</th>
+<th>Line</th></tr>
+<tr class="b">
 <td>org/apache/shardingsphere/sql/parser/engine/hive/visitor/statement/type/HiveDMLStatementVisitor.java</td>
 <td>shardingsphere-parser-sql-engine-hive</td>
 <td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/hive/visitor/statement/type/HiveDMLStatementVisitor.html#L1566">1566</a></td></tr>
@@ -7759,11 +7811,11 @@
 <tr class="b">
 <td>org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.java</td>
 <td>shardingsphere-parser-sql-engine-opengauss</td>
-<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.html#L868">868</a></td></tr>
+<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.html#L872">872</a></td></tr>
 <tr class="a">
 <td>org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.java</td>
 <td>shardingsphere-parser-sql-engine-postgresql</td>
-<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.html#L1194">1194</a></td></tr>
+<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.html#L1198">1198</a></td></tr>
 <tr class="b">
 <td colspan="3">
 <pre>result.setSchemaName(new IdentifierValue(ctx.createSchemaClauses().colId().getText()));
@@ -7996,54 +8048,6 @@
     
     @Override
     public ASTNode visitOrderByClause(final OrderByClauseContext ctx) {</pre></td></tr></table>
-<table class="table table-striped">
-<tr class="a">
-<th>File</th>
-<th>Project</th>
-<th>Line</th></tr>
-<tr class="b">
-<td>org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.java</td>
-<td>shardingsphere-parser-sql-engine-opengauss</td>
-<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.html#L508">508</a></td></tr>
-<tr class="a">
-<td>org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.java</td>
-<td>shardingsphere-parser-sql-engine-postgresql</td>
-<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.html#L754">754</a></td></tr>
-<tr class="b">
-<td colspan="3">
-<pre>result.setReferencedTable((SimpleTableSegment) visit(ctx.tableConstraintOption().tableName()));
-        }
-        return result;
-    }
-    
-    @Override
-    public ASTNode visitModifyColumnSpecification(final ModifyColumnSpecificationContext ctx) {
-        // TODO visit pk and table ref
-        ColumnSegment column = (ColumnSegment) visit(ctx.modifyColumn().columnName());
-        DataTypeSegment dataType = null == ctx.dataType() ? null : (DataTypeSegment) visit(ctx.dataType());
-        boolean isNotNull = null != ctx.SET() &amp;&amp; null != ctx.NOT() &amp;&amp; null != ctx.NULL();
-        ColumnDefinitionSegment columnDefinition = new ColumnDefinitionSegment(ctx.getStart().getStartIndex(), ctx.getStop().getStopIndex(), column, dataType, false, isNotNull, getText(ctx));
-        return new ModifyColumnDefinitionSegment(ctx.getStart().getStartIndex(), ctx.getStop().getStopIndex(), columnDefinition);
-    }
-    
-    @Override
-    public ASTNode visitDropColumnSpecification(final DropColumnSpecificationContext ctx) {
-        return new DropColumnDefinitionSegment(ctx.getStart().getStartIndex(), ctx.getStop().getStopIndex(), Collections.singleton((ColumnSegment) visit(ctx.columnName())));
-    }
-    
-    @Override
-    public ASTNode visitRenameColumnSpecification(final RenameColumnSpecificationContext ctx) {
-        return new RenameColumnSegment(ctx.getStart().getStartIndex(), ctx.getStop().getStopIndex(), (ColumnSegment) visit(ctx.columnName(0)), (ColumnSegment) visit(ctx.columnName(1)));
-    }
-    
-    @SuppressWarnings(&quot;unchecked&quot;)
-    @Override
-    public ASTNode visitDropTable(final DropTableContext ctx) {
-        boolean containsCascade = null != ctx.dropTableOpt() &amp;&amp; null != ctx.dropTableOpt().CASCADE();
-        return new DropTableStatement(getDatabaseType(), ((CollectionValue&lt;SimpleTableSegment&gt;) visit(ctx.tableNames())).getValue(), null != ctx.ifExists(), containsCascade);
-    }
-    
-    @SuppressWarnings(&quot;unchecked&quot;)</pre></td></tr></table>
 <table class="table table-striped">
 <tr class="a">
 <th>File</th>
@@ -11804,11 +11808,11 @@
 <tr class="b">
 <td>org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.java</td>
 <td>shardingsphere-parser-sql-engine-opengauss</td>
-<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.html#L696">696</a></td></tr>
+<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.html#L700">700</a></td></tr>
 <tr class="a">
 <td>org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.java</td>
 <td>shardingsphere-parser-sql-engine-postgresql</td>
-<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.html#L1045">1045</a></td></tr>
+<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.html#L1049">1049</a></td></tr>
 <tr class="b">
 <td colspan="3">
 <pre>return new PostgreSQLDropForeignTableStatement(getDatabaseType());
@@ -15667,11 +15671,11 @@
 <tr class="b">
 <td>org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.java</td>
 <td>shardingsphere-parser-sql-engine-opengauss</td>
-<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.html#L754">754</a></td></tr>
+<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.html#L758">758</a></td></tr>
 <tr class="a">
 <td>org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.java</td>
 <td>shardingsphere-parser-sql-engine-postgresql</td>
-<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.html#L1104">1104</a></td></tr>
+<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.html#L1108">1108</a></td></tr>
 <tr class="b">
 <td colspan="3">
 <pre>return new PostgreSQLDropRuleStatement(getDatabaseType());
@@ -17655,11 +17659,11 @@
 <tr class="b">
 <td>org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.java</td>
 <td>shardingsphere-parser-sql-engine-opengauss</td>
-<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.html#L790">790</a></td></tr>
+<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.html#L794">794</a></td></tr>
 <tr class="a">
 <td>org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.java</td>
 <td>shardingsphere-parser-sql-engine-postgresql</td>
-<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.html#L1125">1125</a></td></tr>
+<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.html#L1129">1129</a></td></tr>
 <tr class="b">
 <td colspan="3">
 <pre>return new DropDirectoryStatement(getDatabaseType());
@@ -21178,11 +21182,11 @@
 <tr class="b">
 <td>org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.java</td>
 <td>shardingsphere-parser-sql-engine-opengauss</td>
-<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.html#L965">965</a></td></tr>
+<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.html#L969">969</a></td></tr>
 <tr class="a">
 <td>org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.java</td>
 <td>shardingsphere-parser-sql-engine-postgresql</td>
-<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.html#L1281">1281</a></td></tr>
+<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.html#L1285">1285</a></td></tr>
 <tr class="b">
 <td colspan="3">
 <pre>return new PostgreSQLCreateTextSearchStatement(getDatabaseType());
@@ -22285,11 +22289,11 @@
 <tr class="b">
 <td>org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.java</td>
 <td>shardingsphere-parser-sql-engine-opengauss</td>
-<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.html#L841">841</a></td></tr>
+<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.html#L845">845</a></td></tr>
 <tr class="a">
 <td>org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.java</td>
 <td>shardingsphere-parser-sql-engine-postgresql</td>
-<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.html#L1167">1167</a></td></tr>
+<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.html#L1171">1171</a></td></tr>
 <tr class="b">
 <td colspan="3">
 <pre>return new DropTablespaceStatement(getDatabaseType());
@@ -24926,11 +24930,11 @@
 <tr class="a">
 <td>org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.java</td>
 <td>shardingsphere-parser-sql-engine-opengauss</td>
-<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.html#L510">510</a></td></tr>
+<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/opengauss/visitor/statement/type/OpenGaussDDLStatementVisitor.html#L511">511</a></td></tr>
 <tr class="b">
 <td>org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.java</td>
 <td>shardingsphere-parser-sql-engine-postgresql</td>
-<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.html#L756">756</a></td></tr>
+<td><a href="./xref/org/apache/shardingsphere/sql/parser/engine/postgresql/visitor/statement/type/PostgreSQLDDLStatementVisitor.html#L757">757</a></td></tr>
 <tr class="a">
 <td colspan="3">
 <pre>return result;

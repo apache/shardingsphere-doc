@@ -25,162 +25,311 @@
 <a class="jxr_linenumber" name="L17" href="#L17">17</a>  
 <a class="jxr_linenumber" name="L18" href="#L18">18</a>  <strong class="jxr_keyword">package</strong> org.apache.shardingsphere.proxy.frontend.mysql.command.query.builder;
 <a class="jxr_linenumber" name="L19" href="#L19">19</a>  
-<a class="jxr_linenumber" name="L20" href="#L20">20</a>  <strong class="jxr_keyword">import</strong> io.netty.buffer.ByteBuf;
-<a class="jxr_linenumber" name="L21" href="#L21">21</a>  <strong class="jxr_keyword">import</strong> io.netty.buffer.Unpooled;
-<a class="jxr_linenumber" name="L22" href="#L22">22</a>  <strong class="jxr_keyword">import</strong> org.apache.shardingsphere.database.protocol.mysql.constant.MySQLBinaryColumnType;
-<a class="jxr_linenumber" name="L23" href="#L23">23</a>  <strong class="jxr_keyword">import</strong> org.apache.shardingsphere.database.protocol.mysql.constant.MySQLCharacterSets;
-<a class="jxr_linenumber" name="L24" href="#L24">24</a>  <strong class="jxr_keyword">import</strong> org.apache.shardingsphere.database.protocol.mysql.packet.command.query.MySQLColumnDefinition41Packet;
-<a class="jxr_linenumber" name="L25" href="#L25">25</a>  <strong class="jxr_keyword">import</strong> org.apache.shardingsphere.database.protocol.mysql.packet.command.query.MySQLColumnDefinitionFlag;
-<a class="jxr_linenumber" name="L26" href="#L26">26</a>  <strong class="jxr_keyword">import</strong> org.apache.shardingsphere.database.protocol.mysql.packet.command.query.MySQLFieldCountPacket;
-<a class="jxr_linenumber" name="L27" href="#L27">27</a>  <strong class="jxr_keyword">import</strong> org.apache.shardingsphere.database.protocol.mysql.packet.<strong class="jxr_keyword">generic</strong>.MySQLEofPacket;
-<a class="jxr_linenumber" name="L28" href="#L28">28</a>  <strong class="jxr_keyword">import</strong> org.apache.shardingsphere.database.protocol.mysql.packet.<strong class="jxr_keyword">generic</strong>.MySQLOKPacket;
-<a class="jxr_linenumber" name="L29" href="#L29">29</a>  <strong class="jxr_keyword">import</strong> org.apache.shardingsphere.database.protocol.mysql.payload.MySQLPacketPayload;
-<a class="jxr_linenumber" name="L30" href="#L30">30</a>  <strong class="jxr_keyword">import</strong> org.apache.shardingsphere.database.protocol.packet.DatabasePacket;
-<a class="jxr_linenumber" name="L31" href="#L31">31</a>  <strong class="jxr_keyword">import</strong> org.apache.shardingsphere.proxy.backend.mysql.response.header.query.MySQLQueryHeaderBuilder;
-<a class="jxr_linenumber" name="L32" href="#L32">32</a>  <strong class="jxr_keyword">import</strong> org.apache.shardingsphere.proxy.backend.response.header.query.QueryHeader;
-<a class="jxr_linenumber" name="L33" href="#L33">33</a>  <strong class="jxr_keyword">import</strong> org.apache.shardingsphere.proxy.backend.response.header.query.QueryResponseHeader;
-<a class="jxr_linenumber" name="L34" href="#L34">34</a>  <strong class="jxr_keyword">import</strong> org.apache.shardingsphere.proxy.backend.response.header.update.UpdateResponseHeader;
-<a class="jxr_linenumber" name="L35" href="#L35">35</a>  <strong class="jxr_keyword">import</strong> org.junit.jupiter.api.Test;
-<a class="jxr_linenumber" name="L36" href="#L36">36</a>  <strong class="jxr_keyword">import</strong> org.junit.jupiter.params.ParameterizedTest;
-<a class="jxr_linenumber" name="L37" href="#L37">37</a>  <strong class="jxr_keyword">import</strong> org.junit.jupiter.params.provider.Arguments;
-<a class="jxr_linenumber" name="L38" href="#L38">38</a>  <strong class="jxr_keyword">import</strong> org.junit.jupiter.params.provider.MethodSource;
-<a class="jxr_linenumber" name="L39" href="#L39">39</a>  
-<a class="jxr_linenumber" name="L40" href="#L40">40</a>  <strong class="jxr_keyword">import</strong> java.nio.charset.StandardCharsets;
-<a class="jxr_linenumber" name="L41" href="#L41">41</a>  <strong class="jxr_keyword">import</strong> java.sql.Types;
-<a class="jxr_linenumber" name="L42" href="#L42">42</a>  <strong class="jxr_keyword">import</strong> java.util.ArrayList;
-<a class="jxr_linenumber" name="L43" href="#L43">43</a>  <strong class="jxr_keyword">import</strong> java.util.Collection;
-<a class="jxr_linenumber" name="L44" href="#L44">44</a>  <strong class="jxr_keyword">import</strong> java.util.Collections;
-<a class="jxr_linenumber" name="L45" href="#L45">45</a>  <strong class="jxr_keyword">import</strong> java.util.List;
-<a class="jxr_linenumber" name="L46" href="#L46">46</a>  <strong class="jxr_keyword">import</strong> java.util.stream.Stream;
-<a class="jxr_linenumber" name="L47" href="#L47">47</a>  
-<a class="jxr_linenumber" name="L48" href="#L48">48</a>  <strong class="jxr_keyword">import</strong> <strong class="jxr_keyword">static</strong> org.hamcrest.MatcherAssert.assertThat;
-<a class="jxr_linenumber" name="L49" href="#L49">49</a>  <strong class="jxr_keyword">import</strong> <strong class="jxr_keyword">static</strong> org.hamcrest.Matchers.is;
-<a class="jxr_linenumber" name="L50" href="#L50">50</a>  <strong class="jxr_keyword">import</strong> <strong class="jxr_keyword">static</strong> org.hamcrest.Matchers.isA;
-<a class="jxr_linenumber" name="L51" href="#L51">51</a>  <strong class="jxr_keyword">import</strong> <strong class="jxr_keyword">static</strong> org.mockito.Mockito.mock;
-<a class="jxr_linenumber" name="L52" href="#L52">52</a>  <strong class="jxr_keyword">import</strong> <strong class="jxr_keyword">static</strong> org.mockito.Mockito.when;
-<a class="jxr_linenumber" name="L53" href="#L53">53</a>  
-<a class="jxr_linenumber" name="L54" href="#L54">54</a>  <strong class="jxr_keyword">class</strong> <a name="ResponsePacketBuilderTest" href="../../../../../../../../../org/apache/shardingsphere/proxy/frontend/mysql/command/query/builder/ResponsePacketBuilderTest.html#ResponsePacketBuilderTest">ResponsePacketBuilderTest</a> {
-<a class="jxr_linenumber" name="L55" href="#L55">55</a>      
-<a class="jxr_linenumber" name="L56" href="#L56">56</a>      <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">static</strong> <strong class="jxr_keyword">final</strong> <strong class="jxr_keyword">int</strong> SESSION_CHARACTER_SET = MySQLCharacterSets.UTF8_GENERAL_CI.getId();
-<a class="jxr_linenumber" name="L57" href="#L57">57</a>      
-<a class="jxr_linenumber" name="L58" href="#L58">58</a>      @ParameterizedTest(name = <span class="jxr_string">"{0}"</span>)
-<a class="jxr_linenumber" name="L59" href="#L59">59</a>      @MethodSource(<span class="jxr_string">"queryResponsePacketsProvider"</span>)
-<a class="jxr_linenumber" name="L60" href="#L60">60</a>      <strong class="jxr_keyword">void</strong> assertBuildQueryResponsePackets(<strong class="jxr_keyword">final</strong> String name, <strong class="jxr_keyword">final</strong> QueryHeader queryHeader, <strong class="jxr_keyword">final</strong> <strong class="jxr_keyword">int</strong> sessionCharacterSet, <strong class="jxr_keyword">final</strong> <strong class="jxr_keyword">int</strong> statusFlags,
-<a class="jxr_linenumber" name="L61" href="#L61">61</a>                                           <strong class="jxr_keyword">final</strong> <strong class="jxr_keyword">int</strong> expectedCharacterSet, <strong class="jxr_keyword">final</strong> MySQLBinaryColumnType expectedColumnType, <strong class="jxr_keyword">final</strong> <strong class="jxr_keyword">int</strong> expectedFlags, <strong class="jxr_keyword">final</strong> <strong class="jxr_keyword">int</strong> expectedDecimals) {
-<a class="jxr_linenumber" name="L62" href="#L62">62</a>          QueryResponseHeader queryResponseHeader = <strong class="jxr_keyword">new</strong> QueryResponseHeader(Collections.singletonList(queryHeader));
-<a class="jxr_linenumber" name="L63" href="#L63">63</a>          Collection&lt;DatabasePacket&gt; actual = ResponsePacketBuilder.buildQueryResponsePackets(queryResponseHeader, sessionCharacterSet, statusFlags);
-<a class="jxr_linenumber" name="L64" href="#L64">64</a>          List&lt;DatabasePacket&gt; actualPackets = <strong class="jxr_keyword">new</strong> ArrayList&lt;&gt;(actual);
-<a class="jxr_linenumber" name="L65" href="#L65">65</a>          assertThat(name, actualPackets.size(), is(3));
-<a class="jxr_linenumber" name="L66" href="#L66">66</a>          MySQLFieldCountPacket fieldCountPacket = (MySQLFieldCountPacket) actualPackets.get(0);
-<a class="jxr_linenumber" name="L67" href="#L67">67</a>          assertThat(fieldCountPacket.getColumnCount(), is(1));
-<a class="jxr_linenumber" name="L68" href="#L68">68</a>          MySQLColumnDefinition41Packet columnDefinitionPacket = (MySQLColumnDefinition41Packet) actualPackets.get(1);
-<a class="jxr_linenumber" name="L69" href="#L69">69</a>          ByteBuf buffer = Unpooled.buffer();
-<a class="jxr_linenumber" name="L70" href="#L70">70</a>          columnDefinitionPacket.write(<strong class="jxr_keyword">new</strong> MySQLPacketPayload(buffer, StandardCharsets.UTF_8));
-<a class="jxr_linenumber" name="L71" href="#L71">71</a>          buffer.readerIndex(0);
-<a class="jxr_linenumber" name="L72" href="#L72">72</a>          MySQLPacketPayload payload = <strong class="jxr_keyword">new</strong> MySQLPacketPayload(buffer, StandardCharsets.UTF_8);
-<a class="jxr_linenumber" name="L73" href="#L73">73</a>          payload.readStringLenenc();
-<a class="jxr_linenumber" name="L74" href="#L74">74</a>          payload.readStringLenenc();
-<a class="jxr_linenumber" name="L75" href="#L75">75</a>          payload.readStringLenenc();
-<a class="jxr_linenumber" name="L76" href="#L76">76</a>          payload.readStringLenenc();
-<a class="jxr_linenumber" name="L77" href="#L77">77</a>          payload.readStringLenenc();
-<a class="jxr_linenumber" name="L78" href="#L78">78</a>          payload.readStringLenenc();
-<a class="jxr_linenumber" name="L79" href="#L79">79</a>          payload.readIntLenenc();
-<a class="jxr_linenumber" name="L80" href="#L80">80</a>          <strong class="jxr_keyword">int</strong> actualCharacterSet = payload.readInt2();
-<a class="jxr_linenumber" name="L81" href="#L81">81</a>          payload.readInt4();
-<a class="jxr_linenumber" name="L82" href="#L82">82</a>          <strong class="jxr_keyword">int</strong> actualColumnType = payload.readInt1();
-<a class="jxr_linenumber" name="L83" href="#L83">83</a>          <strong class="jxr_keyword">int</strong> actualFlags = payload.readInt2();
-<a class="jxr_linenumber" name="L84" href="#L84">84</a>          assertThat(actualCharacterSet, is(expectedCharacterSet));
-<a class="jxr_linenumber" name="L85" href="#L85">85</a>          assertThat(actualColumnType, is(expectedColumnType.getValue()));
-<a class="jxr_linenumber" name="L86" href="#L86">86</a>          assertThat(actualFlags, is(expectedFlags));
-<a class="jxr_linenumber" name="L87" href="#L87">87</a>          <strong class="jxr_keyword">int</strong> actualDecimals = payload.readInt1();
-<a class="jxr_linenumber" name="L88" href="#L88">88</a>          assertThat(actualDecimals, is(expectedDecimals));
-<a class="jxr_linenumber" name="L89" href="#L89">89</a>          MySQLEofPacket eofPacket = (MySQLEofPacket) actualPackets.get(2);
-<a class="jxr_linenumber" name="L90" href="#L90">90</a>          assertThat(eofPacket.getStatusFlags(), is(statusFlags));
-<a class="jxr_linenumber" name="L91" href="#L91">91</a>      }
-<a class="jxr_linenumber" name="L92" href="#L92">92</a>      
-<a class="jxr_linenumber" name="L93" href="#L93">93</a>      @Test
-<a class="jxr_linenumber" name="L94" href="#L94">94</a>      <strong class="jxr_keyword">void</strong> assertBuildUpdateResponsePackets() {
-<a class="jxr_linenumber" name="L95" href="#L95">95</a>          UpdateResponseHeader updateResponseHeader = mock(UpdateResponseHeader.<strong class="jxr_keyword">class</strong>);
-<a class="jxr_linenumber" name="L96" href="#L96">96</a>          when(updateResponseHeader.getUpdateCount()).thenReturn(10L);
-<a class="jxr_linenumber" name="L97" href="#L97">97</a>          when(updateResponseHeader.getLastInsertId()).thenReturn(100L);
-<a class="jxr_linenumber" name="L98" href="#L98">98</a>          Collection&lt;DatabasePacket&gt; actual = ResponsePacketBuilder.buildUpdateResponsePackets(updateResponseHeader, 3);
-<a class="jxr_linenumber" name="L99" href="#L99">99</a>          List&lt;DatabasePacket&gt; actualPackets = <strong class="jxr_keyword">new</strong> ArrayList&lt;&gt;(actual);
-<a class="jxr_linenumber" name="L100" href="#L100">100</a>         assertThat(actualPackets.size(), is(1));
-<a class="jxr_linenumber" name="L101" href="#L101">101</a>         MySQLOKPacket actualItem = (MySQLOKPacket) actualPackets.get(0);
-<a class="jxr_linenumber" name="L102" href="#L102">102</a>         assertThat(actualItem, isA(MySQLOKPacket.<strong class="jxr_keyword">class</strong>));
-<a class="jxr_linenumber" name="L103" href="#L103">103</a>         assertThat(actualItem.getAffectedRows(), is(10L));
-<a class="jxr_linenumber" name="L104" href="#L104">104</a>         assertThat(actualItem.getLastInsertId(), is(100L));
-<a class="jxr_linenumber" name="L105" href="#L105">105</a>         assertThat(actualItem.getStatusFlag(), is(3));
-<a class="jxr_linenumber" name="L106" href="#L106">106</a>     }
-<a class="jxr_linenumber" name="L107" href="#L107">107</a>     
-<a class="jxr_linenumber" name="L108" href="#L108">108</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">static</strong> Stream&lt;Arguments&gt; queryResponsePacketsProvider() {
-<a class="jxr_linenumber" name="L109" href="#L109">109</a>         QueryHeader mysqlDatetimeHeader = <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"foo_db"</span>, <span class="jxr_string">"foo_table"</span>, <span class="jxr_string">"foo_datetime"</span>, <span class="jxr_string">"foo_datetime"</span>, Types.TIMESTAMP, <span class="jxr_string">"DATETIME"</span>, 26, 0, <strong class="jxr_keyword">true</strong>, false, false, false);
-<a class="jxr_linenumber" name="L110" href="#L110">110</a>         mysqlDatetimeHeader.getProtocolAttributes().put(MySQLQueryHeaderBuilder.COLUMN_TYPE, MySQLBinaryColumnType.DATETIME);
-<a class="jxr_linenumber" name="L111" href="#L111">111</a>         mysqlDatetimeHeader.getProtocolAttributes().put(MySQLQueryHeaderBuilder.DECIMALS, 6);
-<a class="jxr_linenumber" name="L112" href="#L112">112</a>         QueryHeader mysqlTimestampHeader = <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"foo_db"</span>, <span class="jxr_string">"foo_table"</span>, <span class="jxr_string">"foo_timestamp"</span>, <span class="jxr_string">"foo_timestamp"</span>, Types.TIMESTAMP, <span class="jxr_string">"TIMESTAMP"</span>, 23, 0, <strong class="jxr_keyword">true</strong>, false, false, false);
-<a class="jxr_linenumber" name="L113" href="#L113">113</a>         mysqlTimestampHeader.getProtocolAttributes().put(MySQLQueryHeaderBuilder.DECIMALS, 3);
-<a class="jxr_linenumber" name="L114" href="#L114">114</a>         <strong class="jxr_keyword">return</strong> Stream.of(
-<a class="jxr_linenumber" name="L115" href="#L115">115</a>                 Arguments.of(
-<a class="jxr_linenumber" name="L116" href="#L116">116</a>                         <span class="jxr_string">"Non-binary column uses session charset and unsigned/auto_increment flags"</span>,
-<a class="jxr_linenumber" name="L117" href="#L117">117</a>                         <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"schema1"</span>, <span class="jxr_string">"table1"</span>, <span class="jxr_string">"columnLabel1"</span>, <span class="jxr_string">"columnName1"</span>, Types.INTEGER, <span class="jxr_string">"INTEGER"</span>, 6, 2, false, <strong class="jxr_keyword">true</strong>, false, <strong class="jxr_keyword">true</strong>),
-<a class="jxr_linenumber" name="L118" href="#L118">118</a>                         SESSION_CHARACTER_SET,
-<a class="jxr_linenumber" name="L119" href="#L119">119</a>                         1,
-<a class="jxr_linenumber" name="L120" href="#L120">120</a>                         SESSION_CHARACTER_SET,
-<a class="jxr_linenumber" name="L121" href="#L121">121</a>                         MySQLBinaryColumnType.LONG,
-<a class="jxr_linenumber" name="L122" href="#L122">122</a>                         MySQLColumnDefinitionFlag.PRIMARY_KEY.getValue() + MySQLColumnDefinitionFlag.UNSIGNED.getValue() + MySQLColumnDefinitionFlag.AUTO_INCREMENT.getValue(),
-<a class="jxr_linenumber" name="L123" href="#L123">123</a>                         2),
-<a class="jxr_linenumber" name="L124" href="#L124">124</a>                 Arguments.of(
-<a class="jxr_linenumber" name="L125" href="#L125">125</a>                         <span class="jxr_string">"Binary column type sets BINARY charset, binary collation and blob flag"</span>,
-<a class="jxr_linenumber" name="L126" href="#L126">126</a>                         <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"schema2"</span>, <span class="jxr_string">"table2"</span>, <span class="jxr_string">"columnLabel2"</span>, <span class="jxr_string">"columnName2"</span>, Types.BINARY, <span class="jxr_string">"BLOB"</span>, 9, 1, <strong class="jxr_keyword">true</strong>, false, <strong class="jxr_keyword">true</strong>, false),
-<a class="jxr_linenumber" name="L127" href="#L127">127</a>                         SESSION_CHARACTER_SET,
-<a class="jxr_linenumber" name="L128" href="#L128">128</a>                         2,
-<a class="jxr_linenumber" name="L129" href="#L129">129</a>                         MySQLCharacterSets.BINARY.getId(),
-<a class="jxr_linenumber" name="L130" href="#L130">130</a>                         MySQLBinaryColumnType.LONG_BLOB,
-<a class="jxr_linenumber" name="L131" href="#L131">131</a>                         MySQLColumnDefinitionFlag.NOT_NULL.getValue() + MySQLColumnDefinitionFlag.BINARY_COLLATION.getValue() + MySQLColumnDefinitionFlag.BLOB.getValue(),
-<a class="jxr_linenumber" name="L132" href="#L132">132</a>                         1),
-<a class="jxr_linenumber" name="L133" href="#L133">133</a>                 Arguments.of(
-<a class="jxr_linenumber" name="L134" href="#L134">134</a>                         <span class="jxr_string">"Binary type name only keeps session charset and binary collation without blob flag"</span>,
-<a class="jxr_linenumber" name="L135" href="#L135">135</a>                         <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"schema3"</span>, <span class="jxr_string">"table3"</span>, <span class="jxr_string">"columnLabel3"</span>, <span class="jxr_string">"columnName3"</span>, Types.VARCHAR, <span class="jxr_string">"VARBINARY"</span>, 12, 0, <strong class="jxr_keyword">true</strong>, false, false, false),
-<a class="jxr_linenumber" name="L136" href="#L136">136</a>                         SESSION_CHARACTER_SET,
-<a class="jxr_linenumber" name="L137" href="#L137">137</a>                         4,
-<a class="jxr_linenumber" name="L138" href="#L138">138</a>                         SESSION_CHARACTER_SET,
-<a class="jxr_linenumber" name="L139" href="#L139">139</a>                         MySQLBinaryColumnType.VAR_STRING,
-<a class="jxr_linenumber" name="L140" href="#L140">140</a>                         MySQLColumnDefinitionFlag.BINARY_COLLATION.getValue(),
-<a class="jxr_linenumber" name="L141" href="#L141">141</a>                         0),
-<a class="jxr_linenumber" name="L142" href="#L142">142</a>                 Arguments.of(
-<a class="jxr_linenumber" name="L143" href="#L143">143</a>                         <span class="jxr_string">"CLOB uses session charset and blob flag without binary or unsigned flags"</span>,
-<a class="jxr_linenumber" name="L144" href="#L144">144</a>                         <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"schema4"</span>, <span class="jxr_string">"table4"</span>, <span class="jxr_string">"columnLabel4"</span>, <span class="jxr_string">"columnName4"</span>, Types.CLOB, <span class="jxr_string">"BLOB SUB_TYPE TEXT"</span>, 15, 0, false, false, false, false),
-<a class="jxr_linenumber" name="L145" href="#L145">145</a>                         SESSION_CHARACTER_SET,
-<a class="jxr_linenumber" name="L146" href="#L146">146</a>                         5,
-<a class="jxr_linenumber" name="L147" href="#L147">147</a>                         SESSION_CHARACTER_SET,
-<a class="jxr_linenumber" name="L148" href="#L148">148</a>                         MySQLBinaryColumnType.BLOB,
-<a class="jxr_linenumber" name="L149" href="#L149">149</a>                         MySQLColumnDefinitionFlag.BLOB.getValue(),
-<a class="jxr_linenumber" name="L150" href="#L150">150</a>                         0),
-<a class="jxr_linenumber" name="L151" href="#L151">151</a>                 Arguments.of(
-<a class="jxr_linenumber" name="L152" href="#L152">152</a>                         <span class="jxr_string">"NCLOB uses session charset and blob flag without binary or unsigned flags"</span>,
-<a class="jxr_linenumber" name="L153" href="#L153">153</a>                         <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"schema5"</span>, <span class="jxr_string">"table5"</span>, <span class="jxr_string">"columnLabel5"</span>, <span class="jxr_string">"columnName5"</span>, Types.NCLOB, <span class="jxr_string">"NCLOB"</span>, 18, 0, false, false, false, false),
-<a class="jxr_linenumber" name="L154" href="#L154">154</a>                         SESSION_CHARACTER_SET,
-<a class="jxr_linenumber" name="L155" href="#L155">155</a>                         6,
-<a class="jxr_linenumber" name="L156" href="#L156">156</a>                         SESSION_CHARACTER_SET,
-<a class="jxr_linenumber" name="L157" href="#L157">157</a>                         MySQLBinaryColumnType.BLOB,
-<a class="jxr_linenumber" name="L158" href="#L158">158</a>                         MySQLColumnDefinitionFlag.BLOB.getValue(),
-<a class="jxr_linenumber" name="L159" href="#L159">159</a>                         0),
-<a class="jxr_linenumber" name="L160" href="#L160">160</a>                 Arguments.of(<span class="jxr_string">"time-whole-second"</span>, <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"foo_db"</span>, <span class="jxr_string">"foo_table"</span>, <span class="jxr_string">"foo_time"</span>, <span class="jxr_string">"foo_time"</span>, Types.TIME, <span class="jxr_string">"TIME"</span>, 10, 0, <strong class="jxr_keyword">true</strong>, false, false, false),
-<a class="jxr_linenumber" name="L161" href="#L161">161</a>                         SESSION_CHARACTER_SET, 0, MySQLCharacterSets.BINARY.getId(), MySQLBinaryColumnType.TIME, 0, 0),
-<a class="jxr_linenumber" name="L162" href="#L162">162</a>                 Arguments.of(<span class="jxr_string">"time-milliseconds"</span>, <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"foo_db"</span>, <span class="jxr_string">"foo_table"</span>, <span class="jxr_string">"foo_time"</span>, <span class="jxr_string">"foo_time"</span>, Types.TIME, <span class="jxr_string">"TIME"</span>, 14, 3, <strong class="jxr_keyword">true</strong>, false, false, false),
-<a class="jxr_linenumber" name="L163" href="#L163">163</a>                         SESSION_CHARACTER_SET, 0, MySQLCharacterSets.BINARY.getId(), MySQLBinaryColumnType.TIME, 0, 3),
-<a class="jxr_linenumber" name="L164" href="#L164">164</a>                 Arguments.of(<span class="jxr_string">"time-microseconds"</span>, <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"foo_db"</span>, <span class="jxr_string">"foo_table"</span>, <span class="jxr_string">"foo_time"</span>, <span class="jxr_string">"foo_time"</span>, Types.TIME, <span class="jxr_string">"TIME"</span>, 17, 6, <strong class="jxr_keyword">true</strong>, false, false, false),
-<a class="jxr_linenumber" name="L165" href="#L165">165</a>                         SESSION_CHARACTER_SET, 0, MySQLCharacterSets.BINARY.getId(), MySQLBinaryColumnType.TIME, 0, 6),
-<a class="jxr_linenumber" name="L166" href="#L166">166</a>                 Arguments.of(<span class="jxr_string">"mysql-datetime"</span>, mysqlDatetimeHeader, SESSION_CHARACTER_SET, 0, SESSION_CHARACTER_SET, MySQLBinaryColumnType.DATETIME, 0, 6),
-<a class="jxr_linenumber" name="L167" href="#L167">167</a>                 Arguments.of(<span class="jxr_string">"mysql-timestamp-precision"</span>, mysqlTimestampHeader, SESSION_CHARACTER_SET, 0, SESSION_CHARACTER_SET, MySQLBinaryColumnType.TIMESTAMP, 0, 3),
-<a class="jxr_linenumber" name="L168" href="#L168">168</a>                 Arguments.of(<span class="jxr_string">"timestamp"</span>, <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"foo_db"</span>, <span class="jxr_string">"foo_table"</span>, <span class="jxr_string">"foo_timestamp"</span>, <span class="jxr_string">"foo_timestamp"</span>, Types.TIMESTAMP, <span class="jxr_string">"TIMESTAMP"</span>, 26, 6, <strong class="jxr_keyword">true</strong>, false, false, false),
-<a class="jxr_linenumber" name="L169" href="#L169">169</a>                         SESSION_CHARACTER_SET, 0, SESSION_CHARACTER_SET, MySQLBinaryColumnType.TIMESTAMP, 0, 6),
-<a class="jxr_linenumber" name="L170" href="#L170">170</a>                 Arguments.of(<span class="jxr_string">"unconfirmed-datetime"</span>, <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"foo_db"</span>, <span class="jxr_string">"foo_table"</span>, <span class="jxr_string">"foo_datetime"</span>, <span class="jxr_string">"foo_datetime"</span>, Types.TIMESTAMP, <span class="jxr_string">"DATETIME"</span>, 26, 6, <strong class="jxr_keyword">true</strong>, false, false, false),
-<a class="jxr_linenumber" name="L171" href="#L171">171</a>                         SESSION_CHARACTER_SET, 0, SESSION_CHARACTER_SET, MySQLBinaryColumnType.TIMESTAMP, 0, 6),
-<a class="jxr_linenumber" name="L172" href="#L172">172</a>                 Arguments.of(<span class="jxr_string">"missing-type-name"</span>, <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"foo_db"</span>, <span class="jxr_string">"foo_table"</span>, <span class="jxr_string">"foo_timestamp"</span>, <span class="jxr_string">"foo_timestamp"</span>, Types.TIMESTAMP, <span class="jxr_string">""</span>, 26, 6, <strong class="jxr_keyword">true</strong>, false, false, false),
-<a class="jxr_linenumber" name="L173" href="#L173">173</a>                         SESSION_CHARACTER_SET, 0, SESSION_CHARACTER_SET, MySQLBinaryColumnType.TIMESTAMP, 0, 6));
-<a class="jxr_linenumber" name="L174" href="#L174">174</a>     }
-<a class="jxr_linenumber" name="L175" href="#L175">175</a> }
+<a class="jxr_linenumber" name="L20" href="#L20">20</a>  <strong class="jxr_keyword">import</strong> com.google.common.collect.ImmutableMultimap;
+<a class="jxr_linenumber" name="L21" href="#L21">21</a>  <strong class="jxr_keyword">import</strong> io.netty.buffer.ByteBuf;
+<a class="jxr_linenumber" name="L22" href="#L22">22</a>  <strong class="jxr_keyword">import</strong> io.netty.buffer.Unpooled;
+<a class="jxr_linenumber" name="L23" href="#L23">23</a>  <strong class="jxr_keyword">import</strong> org.apache.shardingsphere.database.protocol.mysql.constant.MySQLBinaryColumnType;
+<a class="jxr_linenumber" name="L24" href="#L24">24</a>  <strong class="jxr_keyword">import</strong> org.apache.shardingsphere.database.protocol.mysql.constant.MySQLCharacterSets;
+<a class="jxr_linenumber" name="L25" href="#L25">25</a>  <strong class="jxr_keyword">import</strong> org.apache.shardingsphere.database.protocol.mysql.packet.command.query.MySQLColumnDefinition41Packet;
+<a class="jxr_linenumber" name="L26" href="#L26">26</a>  <strong class="jxr_keyword">import</strong> org.apache.shardingsphere.database.protocol.mysql.packet.command.query.MySQLColumnDefinitionFlag;
+<a class="jxr_linenumber" name="L27" href="#L27">27</a>  <strong class="jxr_keyword">import</strong> org.apache.shardingsphere.database.protocol.mysql.packet.command.query.MySQLFieldCountPacket;
+<a class="jxr_linenumber" name="L28" href="#L28">28</a>  <strong class="jxr_keyword">import</strong> org.apache.shardingsphere.database.protocol.mysql.packet.<strong class="jxr_keyword">generic</strong>.MySQLEofPacket;
+<a class="jxr_linenumber" name="L29" href="#L29">29</a>  <strong class="jxr_keyword">import</strong> org.apache.shardingsphere.database.protocol.mysql.packet.<strong class="jxr_keyword">generic</strong>.MySQLOKPacket;
+<a class="jxr_linenumber" name="L30" href="#L30">30</a>  <strong class="jxr_keyword">import</strong> org.apache.shardingsphere.database.protocol.mysql.payload.MySQLPacketPayload;
+<a class="jxr_linenumber" name="L31" href="#L31">31</a>  <strong class="jxr_keyword">import</strong> org.apache.shardingsphere.database.protocol.packet.DatabasePacket;
+<a class="jxr_linenumber" name="L32" href="#L32">32</a>  <strong class="jxr_keyword">import</strong> org.apache.shardingsphere.proxy.backend.mysql.response.header.query.MySQLQueryHeaderBuilder;
+<a class="jxr_linenumber" name="L33" href="#L33">33</a>  <strong class="jxr_keyword">import</strong> org.apache.shardingsphere.proxy.backend.response.header.query.QueryHeader;
+<a class="jxr_linenumber" name="L34" href="#L34">34</a>  <strong class="jxr_keyword">import</strong> org.apache.shardingsphere.proxy.backend.response.header.query.QueryResponseHeader;
+<a class="jxr_linenumber" name="L35" href="#L35">35</a>  <strong class="jxr_keyword">import</strong> org.apache.shardingsphere.proxy.backend.response.header.update.UpdateResponseHeader;
+<a class="jxr_linenumber" name="L36" href="#L36">36</a>  <strong class="jxr_keyword">import</strong> org.apache.shardingsphere.proxy.backend.session.ConnectionSession;
+<a class="jxr_linenumber" name="L37" href="#L37">37</a>  <strong class="jxr_keyword">import</strong> org.apache.shardingsphere.test.infra.framework.extension.mock.AutoMockExtension;
+<a class="jxr_linenumber" name="L38" href="#L38">38</a>  <strong class="jxr_keyword">import</strong> org.apache.shardingsphere.test.infra.framework.extension.mock.StaticMockSettings;
+<a class="jxr_linenumber" name="L39" href="#L39">39</a>  <strong class="jxr_keyword">import</strong> org.junit.jupiter.api.Test;
+<a class="jxr_linenumber" name="L40" href="#L40">40</a>  <strong class="jxr_keyword">import</strong> org.junit.jupiter.api.extension.ExtendWith;
+<a class="jxr_linenumber" name="L41" href="#L41">41</a>  <strong class="jxr_keyword">import</strong> org.junit.jupiter.params.ParameterizedTest;
+<a class="jxr_linenumber" name="L42" href="#L42">42</a>  <strong class="jxr_keyword">import</strong> org.junit.jupiter.params.provider.Arguments;
+<a class="jxr_linenumber" name="L43" href="#L43">43</a>  <strong class="jxr_keyword">import</strong> org.junit.jupiter.params.provider.MethodSource;
+<a class="jxr_linenumber" name="L44" href="#L44">44</a>  
+<a class="jxr_linenumber" name="L45" href="#L45">45</a>  <strong class="jxr_keyword">import</strong> java.nio.charset.StandardCharsets;
+<a class="jxr_linenumber" name="L46" href="#L46">46</a>  <strong class="jxr_keyword">import</strong> java.sql.Connection;
+<a class="jxr_linenumber" name="L47" href="#L47">47</a>  <strong class="jxr_keyword">import</strong> java.sql.SQLException;
+<a class="jxr_linenumber" name="L48" href="#L48">48</a>  <strong class="jxr_keyword">import</strong> java.sql.Timestamp;
+<a class="jxr_linenumber" name="L49" href="#L49">49</a>  <strong class="jxr_keyword">import</strong> java.sql.Types;
+<a class="jxr_linenumber" name="L50" href="#L50">50</a>  <strong class="jxr_keyword">import</strong> java.time.Instant;
+<a class="jxr_linenumber" name="L51" href="#L51">51</a>  <strong class="jxr_keyword">import</strong> java.time.LocalDateTime;
+<a class="jxr_linenumber" name="L52" href="#L52">52</a>  <strong class="jxr_keyword">import</strong> java.time.ZoneId;
+<a class="jxr_linenumber" name="L53" href="#L53">53</a>  <strong class="jxr_keyword">import</strong> java.util.ArrayList;
+<a class="jxr_linenumber" name="L54" href="#L54">54</a>  <strong class="jxr_keyword">import</strong> java.util.Arrays;
+<a class="jxr_linenumber" name="L55" href="#L55">55</a>  <strong class="jxr_keyword">import</strong> java.util.Collection;
+<a class="jxr_linenumber" name="L56" href="#L56">56</a>  <strong class="jxr_keyword">import</strong> java.util.Collections;
+<a class="jxr_linenumber" name="L57" href="#L57">57</a>  <strong class="jxr_keyword">import</strong> java.util.List;
+<a class="jxr_linenumber" name="L58" href="#L58">58</a>  <strong class="jxr_keyword">import</strong> java.util.TimeZone;
+<a class="jxr_linenumber" name="L59" href="#L59">59</a>  <strong class="jxr_keyword">import</strong> java.util.stream.Stream;
+<a class="jxr_linenumber" name="L60" href="#L60">60</a>  
+<a class="jxr_linenumber" name="L61" href="#L61">61</a>  <strong class="jxr_keyword">import</strong> <strong class="jxr_keyword">static</strong> org.hamcrest.MatcherAssert.assertThat;
+<a class="jxr_linenumber" name="L62" href="#L62">62</a>  <strong class="jxr_keyword">import</strong> <strong class="jxr_keyword">static</strong> org.hamcrest.Matchers.is;
+<a class="jxr_linenumber" name="L63" href="#L63">63</a>  <strong class="jxr_keyword">import</strong> <strong class="jxr_keyword">static</strong> org.hamcrest.Matchers.isA;
+<a class="jxr_linenumber" name="L64" href="#L64">64</a>  <strong class="jxr_keyword">import</strong> <strong class="jxr_keyword">static</strong> org.hamcrest.Matchers.sameInstance;
+<a class="jxr_linenumber" name="L65" href="#L65">65</a>  <strong class="jxr_keyword">import</strong> <strong class="jxr_keyword">static</strong> org.junit.jupiter.api.Assertions.assertNull;
+<a class="jxr_linenumber" name="L66" href="#L66">66</a>  <strong class="jxr_keyword">import</strong> <strong class="jxr_keyword">static</strong> org.junit.jupiter.api.Assertions.assertThrows;
+<a class="jxr_linenumber" name="L67" href="#L67">67</a>  <strong class="jxr_keyword">import</strong> <strong class="jxr_keyword">static</strong> org.mockito.ArgumentMatchers.any;
+<a class="jxr_linenumber" name="L68" href="#L68">68</a>  <strong class="jxr_keyword">import</strong> <strong class="jxr_keyword">static</strong> org.mockito.Mockito.RETURNS_DEEP_STUBS;
+<a class="jxr_linenumber" name="L69" href="#L69">69</a>  <strong class="jxr_keyword">import</strong> <strong class="jxr_keyword">static</strong> org.mockito.Mockito.mock;
+<a class="jxr_linenumber" name="L70" href="#L70">70</a>  <strong class="jxr_keyword">import</strong> <strong class="jxr_keyword">static</strong> org.mockito.Mockito.when;
+<a class="jxr_linenumber" name="L71" href="#L71">71</a>  
+<a class="jxr_linenumber" name="L72" href="#L72">72</a>  @ExtendWith(AutoMockExtension.<strong class="jxr_keyword">class</strong>)
+<a class="jxr_linenumber" name="L73" href="#L73">73</a>  @StaticMockSettings(MySQLQueryHeaderBuilder.<strong class="jxr_keyword">class</strong>)
+<a class="jxr_linenumber" name="L74" href="#L74">74</a>  <strong class="jxr_keyword">class</strong> <a name="ResponsePacketBuilderTest" href="../../../../../../../../../org/apache/shardingsphere/proxy/frontend/mysql/command/query/builder/ResponsePacketBuilderTest.html#ResponsePacketBuilderTest">ResponsePacketBuilderTest</a> {
+<a class="jxr_linenumber" name="L75" href="#L75">75</a>      
+<a class="jxr_linenumber" name="L76" href="#L76">76</a>      <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">static</strong> <strong class="jxr_keyword">final</strong> <strong class="jxr_keyword">int</strong> SESSION_CHARACTER_SET = MySQLCharacterSets.UTF8_GENERAL_CI.getId();
+<a class="jxr_linenumber" name="L77" href="#L77">77</a>      
+<a class="jxr_linenumber" name="L78" href="#L78">78</a>      @ParameterizedTest(name = <span class="jxr_string">"{0}"</span>)
+<a class="jxr_linenumber" name="L79" href="#L79">79</a>      @MethodSource(<span class="jxr_string">"queryResponsePacketsProvider"</span>)
+<a class="jxr_linenumber" name="L80" href="#L80">80</a>      <strong class="jxr_keyword">void</strong> assertBuildQueryResponsePackets(<strong class="jxr_keyword">final</strong> String name, <strong class="jxr_keyword">final</strong> QueryHeader queryHeader, <strong class="jxr_keyword">final</strong> <strong class="jxr_keyword">int</strong> sessionCharacterSet, <strong class="jxr_keyword">final</strong> <strong class="jxr_keyword">int</strong> statusFlags,
+<a class="jxr_linenumber" name="L81" href="#L81">81</a>                                           <strong class="jxr_keyword">final</strong> <strong class="jxr_keyword">int</strong> expectedCharacterSet, <strong class="jxr_keyword">final</strong> MySQLBinaryColumnType expectedColumnType, <strong class="jxr_keyword">final</strong> <strong class="jxr_keyword">int</strong> expectedFlags, <strong class="jxr_keyword">final</strong> <strong class="jxr_keyword">int</strong> expectedDecimals) {
+<a class="jxr_linenumber" name="L82" href="#L82">82</a>          QueryResponseHeader queryResponseHeader = <strong class="jxr_keyword">new</strong> QueryResponseHeader(Collections.singletonList(queryHeader));
+<a class="jxr_linenumber" name="L83" href="#L83">83</a>          Collection&lt;DatabasePacket&gt; actual = ResponsePacketBuilder.buildQueryResponsePackets(queryResponseHeader, sessionCharacterSet, statusFlags);
+<a class="jxr_linenumber" name="L84" href="#L84">84</a>          List&lt;DatabasePacket&gt; actualPackets = <strong class="jxr_keyword">new</strong> ArrayList&lt;&gt;(actual);
+<a class="jxr_linenumber" name="L85" href="#L85">85</a>          assertThat(name, actualPackets.size(), is(3));
+<a class="jxr_linenumber" name="L86" href="#L86">86</a>          MySQLFieldCountPacket fieldCountPacket = (MySQLFieldCountPacket) actualPackets.get(0);
+<a class="jxr_linenumber" name="L87" href="#L87">87</a>          assertThat(fieldCountPacket.getColumnCount(), is(1));
+<a class="jxr_linenumber" name="L88" href="#L88">88</a>          MySQLColumnDefinition41Packet columnDefinitionPacket = (MySQLColumnDefinition41Packet) actualPackets.get(1);
+<a class="jxr_linenumber" name="L89" href="#L89">89</a>          ByteBuf buffer = Unpooled.buffer();
+<a class="jxr_linenumber" name="L90" href="#L90">90</a>          columnDefinitionPacket.write(<strong class="jxr_keyword">new</strong> MySQLPacketPayload(buffer, StandardCharsets.UTF_8));
+<a class="jxr_linenumber" name="L91" href="#L91">91</a>          buffer.readerIndex(0);
+<a class="jxr_linenumber" name="L92" href="#L92">92</a>          MySQLPacketPayload payload = <strong class="jxr_keyword">new</strong> MySQLPacketPayload(buffer, StandardCharsets.UTF_8);
+<a class="jxr_linenumber" name="L93" href="#L93">93</a>          payload.readStringLenenc();
+<a class="jxr_linenumber" name="L94" href="#L94">94</a>          payload.readStringLenenc();
+<a class="jxr_linenumber" name="L95" href="#L95">95</a>          payload.readStringLenenc();
+<a class="jxr_linenumber" name="L96" href="#L96">96</a>          payload.readStringLenenc();
+<a class="jxr_linenumber" name="L97" href="#L97">97</a>          payload.readStringLenenc();
+<a class="jxr_linenumber" name="L98" href="#L98">98</a>          payload.readStringLenenc();
+<a class="jxr_linenumber" name="L99" href="#L99">99</a>          payload.readIntLenenc();
+<a class="jxr_linenumber" name="L100" href="#L100">100</a>         <strong class="jxr_keyword">int</strong> actualCharacterSet = payload.readInt2();
+<a class="jxr_linenumber" name="L101" href="#L101">101</a>         payload.readInt4();
+<a class="jxr_linenumber" name="L102" href="#L102">102</a>         <strong class="jxr_keyword">int</strong> actualColumnType = payload.readInt1();
+<a class="jxr_linenumber" name="L103" href="#L103">103</a>         <strong class="jxr_keyword">int</strong> actualFlags = payload.readInt2();
+<a class="jxr_linenumber" name="L104" href="#L104">104</a>         assertThat(actualCharacterSet, is(expectedCharacterSet));
+<a class="jxr_linenumber" name="L105" href="#L105">105</a>         assertThat(actualColumnType, is(expectedColumnType.getValue()));
+<a class="jxr_linenumber" name="L106" href="#L106">106</a>         assertThat(actualFlags, is(expectedFlags));
+<a class="jxr_linenumber" name="L107" href="#L107">107</a>         <strong class="jxr_keyword">int</strong> actualDecimals = payload.readInt1();
+<a class="jxr_linenumber" name="L108" href="#L108">108</a>         assertThat(actualDecimals, is(expectedDecimals));
+<a class="jxr_linenumber" name="L109" href="#L109">109</a>         MySQLEofPacket eofPacket = (MySQLEofPacket) actualPackets.get(2);
+<a class="jxr_linenumber" name="L110" href="#L110">110</a>         assertThat(eofPacket.getStatusFlags(), is(statusFlags));
+<a class="jxr_linenumber" name="L111" href="#L111">111</a>     }
+<a class="jxr_linenumber" name="L112" href="#L112">112</a>     
+<a class="jxr_linenumber" name="L113" href="#L113">113</a>     @ParameterizedTest(name = <span class="jxr_string">"{0}"</span>)
+<a class="jxr_linenumber" name="L114" href="#L114">114</a>     @MethodSource(<span class="jxr_string">"unconvertedTimestampHeadersArguments"</span>)
+<a class="jxr_linenumber" name="L115" href="#L115">115</a>     <strong class="jxr_keyword">void</strong> assertGetTimestampTimeZoneWithoutTimestamp(<strong class="jxr_keyword">final</strong> String name, <strong class="jxr_keyword">final</strong> QueryResponseHeader header) <strong class="jxr_keyword">throws</strong> SQLException {
+<a class="jxr_linenumber" name="L116" href="#L116">116</a>         assertNull(ResponsePacketBuilder.getTimestampTimeZone(header, mock(ConnectionSession.<strong class="jxr_keyword">class</strong>)));
+<a class="jxr_linenumber" name="L117" href="#L117">117</a>     }
+<a class="jxr_linenumber" name="L118" href="#L118">118</a>     
+<a class="jxr_linenumber" name="L119" href="#L119">119</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">static</strong> Stream&lt;Arguments&gt; unconvertedTimestampHeadersArguments() {
+<a class="jxr_linenumber" name="L120" href="#L120">120</a>         QueryHeader datetimeHeader = <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"foo_db"</span>, <span class="jxr_string">"foo_table"</span>, <span class="jxr_string">"foo_datetime"</span>, <span class="jxr_string">"foo_datetime"</span>, Types.TIMESTAMP, <span class="jxr_string">"DATETIME"</span>, 26, 6, <strong class="jxr_keyword">true</strong>, false, false, false);
+<a class="jxr_linenumber" name="L121" href="#L121">121</a>         QueryHeader unmarkedHeader = <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"foo_db"</span>, <span class="jxr_string">"foo_table"</span>, <span class="jxr_string">"foo_timestamp"</span>, <span class="jxr_string">"foo_timestamp"</span>, Types.TIMESTAMP, <span class="jxr_string">"TIMESTAMP"</span>, 26, 6, <strong class="jxr_keyword">true</strong>, false, false, false);
+<a class="jxr_linenumber" name="L122" href="#L122">122</a>         <strong class="jxr_keyword">return</strong> Stream.of(
+<a class="jxr_linenumber" name="L123" href="#L123">123</a>                 Arguments.of(<span class="jxr_string">"empty-headers"</span>, <strong class="jxr_keyword">new</strong> QueryResponseHeader(Collections.emptyList())),
+<a class="jxr_linenumber" name="L124" href="#L124">124</a>                 Arguments.of(<span class="jxr_string">"datetime-header"</span>, <strong class="jxr_keyword">new</strong> QueryResponseHeader(Collections.singletonList(datetimeHeader))),
+<a class="jxr_linenumber" name="L125" href="#L125">125</a>                 Arguments.of(<span class="jxr_string">"unmarked-timestamp"</span>, <strong class="jxr_keyword">new</strong> QueryResponseHeader(Collections.singletonList(unmarkedHeader))));
+<a class="jxr_linenumber" name="L126" href="#L126">126</a>     }
+<a class="jxr_linenumber" name="L127" href="#L127">127</a>     
+<a class="jxr_linenumber" name="L128" href="#L128">128</a>     @Test
+<a class="jxr_linenumber" name="L129" href="#L129">129</a>     <strong class="jxr_keyword">void</strong> assertGetTimestampTimeZoneWithSystemTimeZone() <strong class="jxr_keyword">throws</strong> SQLException {
+<a class="jxr_linenumber" name="L130" href="#L130">130</a>         TimeZone originalTimeZone = TimeZone.getDefault();
+<a class="jxr_linenumber" name="L131" href="#L131">131</a>         <strong class="jxr_keyword">try</strong> {
+<a class="jxr_linenumber" name="L132" href="#L132">132</a>             TimeZone.setDefault(TimeZone.getTimeZone(<span class="jxr_string">"Asia/Shanghai"</span>));
+<a class="jxr_linenumber" name="L133" href="#L133">133</a>             QueryHeader unmarkedHeader = <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"foo_db"</span>, <span class="jxr_string">"foo_table"</span>, <span class="jxr_string">"foo_datetime"</span>, <span class="jxr_string">"foo_datetime"</span>, Types.TIMESTAMP, <span class="jxr_string">"DATETIME"</span>, 26, 6, <strong class="jxr_keyword">true</strong>, false, false, false);
+<a class="jxr_linenumber" name="L134" href="#L134">134</a>             QueryHeader markedHeader = <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"foo_db"</span>, <span class="jxr_string">"foo_table"</span>, <span class="jxr_string">"foo_timestamp"</span>, <span class="jxr_string">"foo_timestamp"</span>, Types.TIMESTAMP, <span class="jxr_string">"TIMESTAMP"</span>, 26, 6, <strong class="jxr_keyword">true</strong>, false, false, false);
+<a class="jxr_linenumber" name="L135" href="#L135">135</a>             markedHeader.getProtocolAttributes().put(MySQLQueryHeaderBuilder.TIMESTAMP_INSTANT, Boolean.TRUE);
+<a class="jxr_linenumber" name="L136" href="#L136">136</a>             Connection firstConnection = mock(Connection.<strong class="jxr_keyword">class</strong>);
+<a class="jxr_linenumber" name="L137" href="#L137">137</a>             Connection secondConnection = mock(Connection.<strong class="jxr_keyword">class</strong>);
+<a class="jxr_linenumber" name="L138" href="#L138">138</a>             ConnectionSession connectionSession = mock(ConnectionSession.<strong class="jxr_keyword">class</strong>, RETURNS_DEEP_STUBS);
+<a class="jxr_linenumber" name="L139" href="#L139">139</a>             when(connectionSession.getDatabaseConnectionManager().getCachedConnections()).thenReturn(ImmutableMultimap.of(<span class="jxr_string">"foo_db.foo_ds_0"</span>, firstConnection, <span class="jxr_string">"foo_db.foo_ds_1"</span>, secondConnection));
+<a class="jxr_linenumber" name="L140" href="#L140">140</a>             when(MySQLQueryHeaderBuilder.isTimestampInstantPreserved(firstConnection)).thenReturn(<strong class="jxr_keyword">true</strong>);
+<a class="jxr_linenumber" name="L141" href="#L141">141</a>             when(MySQLQueryHeaderBuilder.isTimestampInstantPreserved(secondConnection)).thenReturn(<strong class="jxr_keyword">true</strong>);
+<a class="jxr_linenumber" name="L142" href="#L142">142</a>             ZoneId actual = ResponsePacketBuilder.getTimestampTimeZone(<strong class="jxr_keyword">new</strong> QueryResponseHeader(Arrays.asList(unmarkedHeader, markedHeader)), connectionSession);
+<a class="jxr_linenumber" name="L143" href="#L143">143</a>             assertThat(actual, is(ZoneId.of(<span class="jxr_string">"UTC"</span>)));
+<a class="jxr_linenumber" name="L144" href="#L144">144</a>         } <strong class="jxr_keyword">finally</strong> {
+<a class="jxr_linenumber" name="L145" href="#L145">145</a>             TimeZone.setDefault(originalTimeZone);
+<a class="jxr_linenumber" name="L146" href="#L146">146</a>         }
+<a class="jxr_linenumber" name="L147" href="#L147">147</a>     }
+<a class="jxr_linenumber" name="L148" href="#L148">148</a>     
+<a class="jxr_linenumber" name="L149" href="#L149">149</a>     @Test
+<a class="jxr_linenumber" name="L150" href="#L150">150</a>     <strong class="jxr_keyword">void</strong> assertGetTimestampTimeZoneWithSameTimeZone() <strong class="jxr_keyword">throws</strong> SQLException {
+<a class="jxr_linenumber" name="L151" href="#L151">151</a>         TimeZone originalTimeZone = TimeZone.getDefault();
+<a class="jxr_linenumber" name="L152" href="#L152">152</a>         <strong class="jxr_keyword">try</strong> {
+<a class="jxr_linenumber" name="L153" href="#L153">153</a>             TimeZone.setDefault(TimeZone.getTimeZone(<span class="jxr_string">"UTC"</span>));
+<a class="jxr_linenumber" name="L154" href="#L154">154</a>             QueryHeader header = <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"foo_db"</span>, <span class="jxr_string">"foo_table"</span>, <span class="jxr_string">"foo_timestamp"</span>, <span class="jxr_string">"foo_timestamp"</span>, Types.TIMESTAMP, <span class="jxr_string">"TIMESTAMP"</span>, 26, 6, <strong class="jxr_keyword">true</strong>, false, false, false);
+<a class="jxr_linenumber" name="L155" href="#L155">155</a>             header.getProtocolAttributes().put(MySQLQueryHeaderBuilder.TIMESTAMP_INSTANT, Boolean.TRUE);
+<a class="jxr_linenumber" name="L156" href="#L156">156</a>             assertNull(ResponsePacketBuilder.getTimestampTimeZone(<strong class="jxr_keyword">new</strong> QueryResponseHeader(Collections.singletonList(header)), mock(ConnectionSession.<strong class="jxr_keyword">class</strong>)));
+<a class="jxr_linenumber" name="L157" href="#L157">157</a>         } <strong class="jxr_keyword">finally</strong> {
+<a class="jxr_linenumber" name="L158" href="#L158">158</a>             TimeZone.setDefault(originalTimeZone);
+<a class="jxr_linenumber" name="L159" href="#L159">159</a>         }
+<a class="jxr_linenumber" name="L160" href="#L160">160</a>     }
+<a class="jxr_linenumber" name="L161" href="#L161">161</a>     
+<a class="jxr_linenumber" name="L162" href="#L162">162</a>     @ParameterizedTest(name = <span class="jxr_string">"{0}"</span>)
+<a class="jxr_linenumber" name="L163" href="#L163">163</a>     @MethodSource(<span class="jxr_string">"ineligibleCachedConnectionsArguments"</span>)
+<a class="jxr_linenumber" name="L164" href="#L164">164</a>     <strong class="jxr_keyword">void</strong> assertGetTimestampTimeZoneWithIneligibleConnection(<strong class="jxr_keyword">final</strong> String name, <strong class="jxr_keyword">final</strong> <strong class="jxr_keyword">boolean</strong> ineligibleFirst, <strong class="jxr_keyword">final</strong> String ineligibleUnit) <strong class="jxr_keyword">throws</strong> SQLException {
+<a class="jxr_linenumber" name="L165" href="#L165">165</a>         TimeZone originalTimeZone = TimeZone.getDefault();
+<a class="jxr_linenumber" name="L166" href="#L166">166</a>         <strong class="jxr_keyword">try</strong> {
+<a class="jxr_linenumber" name="L167" href="#L167">167</a>             TimeZone.setDefault(TimeZone.getTimeZone(<span class="jxr_string">"Asia/Shanghai"</span>));
+<a class="jxr_linenumber" name="L168" href="#L168">168</a>             QueryHeader header = <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"foo_db"</span>, <span class="jxr_string">"foo_table"</span>, <span class="jxr_string">"foo_timestamp"</span>, <span class="jxr_string">"foo_timestamp"</span>, Types.TIMESTAMP, <span class="jxr_string">"TIMESTAMP"</span>, 26, 6, <strong class="jxr_keyword">true</strong>, false, false, false);
+<a class="jxr_linenumber" name="L169" href="#L169">169</a>             header.getProtocolAttributes().put(MySQLQueryHeaderBuilder.TIMESTAMP_INSTANT, Boolean.TRUE);
+<a class="jxr_linenumber" name="L170" href="#L170">170</a>             Connection preservedConnection = mock(Connection.<strong class="jxr_keyword">class</strong>);
+<a class="jxr_linenumber" name="L171" href="#L171">171</a>             Connection ineligibleConnection = mock(Connection.<strong class="jxr_keyword">class</strong>);
+<a class="jxr_linenumber" name="L172" href="#L172">172</a>             ConnectionSession connectionSession = mock(ConnectionSession.<strong class="jxr_keyword">class</strong>, RETURNS_DEEP_STUBS);
+<a class="jxr_linenumber" name="L173" href="#L173">173</a>             when(connectionSession.getDatabaseConnectionManager().getCachedConnections()).thenReturn(ineligibleFirst
+<a class="jxr_linenumber" name="L174" href="#L174">174</a>                     ? ImmutableMultimap.of(ineligibleUnit, ineligibleConnection, <span class="jxr_string">"foo_db.foo_ds_preserved"</span>, preservedConnection)
+<a class="jxr_linenumber" name="L175" href="#L175">175</a>                     : ImmutableMultimap.of(<span class="jxr_string">"foo_db.foo_ds_preserved"</span>, preservedConnection, ineligibleUnit, ineligibleConnection));
+<a class="jxr_linenumber" name="L176" href="#L176">176</a>             when(MySQLQueryHeaderBuilder.isTimestampInstantPreserved(any(Connection.<strong class="jxr_keyword">class</strong>))).thenAnswer(invocation -&gt; preservedConnection == invocation.getArgument(0));
+<a class="jxr_linenumber" name="L177" href="#L177">177</a>             assertNull(ResponsePacketBuilder.getTimestampTimeZone(<strong class="jxr_keyword">new</strong> QueryResponseHeader(Collections.singletonList(header)), connectionSession));
+<a class="jxr_linenumber" name="L178" href="#L178">178</a>         } <strong class="jxr_keyword">finally</strong> {
+<a class="jxr_linenumber" name="L179" href="#L179">179</a>             TimeZone.setDefault(originalTimeZone);
+<a class="jxr_linenumber" name="L180" href="#L180">180</a>         }
+<a class="jxr_linenumber" name="L181" href="#L181">181</a>     }
+<a class="jxr_linenumber" name="L182" href="#L182">182</a>     
+<a class="jxr_linenumber" name="L183" href="#L183">183</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">static</strong> Stream&lt;Arguments&gt; ineligibleCachedConnectionsArguments() {
+<a class="jxr_linenumber" name="L184" href="#L184">184</a>         <strong class="jxr_keyword">return</strong> Stream.of(
+<a class="jxr_linenumber" name="L185" href="#L185">185</a>                 Arguments.of(<span class="jxr_string">"ineligible-first"</span>, <strong class="jxr_keyword">true</strong>, <span class="jxr_string">"foo_db.foo_ds_0"</span>),
+<a class="jxr_linenumber" name="L186" href="#L186">186</a>                 Arguments.of(<span class="jxr_string">"ineligible-later"</span>, false, <span class="jxr_string">"foo_db.foo_ds_1"</span>),
+<a class="jxr_linenumber" name="L187" href="#L187">187</a>                 Arguments.of(<span class="jxr_string">"unrelated-cached-unit"</span>, false, <span class="jxr_string">"bar_db.foo_ds_1"</span>));
+<a class="jxr_linenumber" name="L188" href="#L188">188</a>     }
+<a class="jxr_linenumber" name="L189" href="#L189">189</a>     
+<a class="jxr_linenumber" name="L190" href="#L190">190</a>     @Test
+<a class="jxr_linenumber" name="L191" href="#L191">191</a>     <strong class="jxr_keyword">void</strong> assertGetTimestampTimeZoneWithConnectionFailure() <strong class="jxr_keyword">throws</strong> SQLException {
+<a class="jxr_linenumber" name="L192" href="#L192">192</a>         TimeZone originalTimeZone = TimeZone.getDefault();
+<a class="jxr_linenumber" name="L193" href="#L193">193</a>         <strong class="jxr_keyword">try</strong> {
+<a class="jxr_linenumber" name="L194" href="#L194">194</a>             TimeZone.setDefault(TimeZone.getTimeZone(<span class="jxr_string">"Asia/Shanghai"</span>));
+<a class="jxr_linenumber" name="L195" href="#L195">195</a>             QueryHeader header = <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"foo_db"</span>, <span class="jxr_string">"foo_table"</span>, <span class="jxr_string">"foo_timestamp"</span>, <span class="jxr_string">"foo_timestamp"</span>, Types.TIMESTAMP, <span class="jxr_string">"TIMESTAMP"</span>, 26, 6, <strong class="jxr_keyword">true</strong>, false, false, false);
+<a class="jxr_linenumber" name="L196" href="#L196">196</a>             header.getProtocolAttributes().put(MySQLQueryHeaderBuilder.TIMESTAMP_INSTANT, Boolean.TRUE);
+<a class="jxr_linenumber" name="L197" href="#L197">197</a>             Connection connection = mock(Connection.<strong class="jxr_keyword">class</strong>);
+<a class="jxr_linenumber" name="L198" href="#L198">198</a>             ConnectionSession connectionSession = mock(ConnectionSession.<strong class="jxr_keyword">class</strong>, RETURNS_DEEP_STUBS);
+<a class="jxr_linenumber" name="L199" href="#L199">199</a>             when(connectionSession.getDatabaseConnectionManager().getCachedConnections()).thenReturn(ImmutableMultimap.of(<span class="jxr_string">"foo_db.foo_ds_0"</span>, connection));
+<a class="jxr_linenumber" name="L200" href="#L200">200</a>             SQLException expected = <strong class="jxr_keyword">new</strong> SQLException(<span class="jxr_string">"foo_failure"</span>);
+<a class="jxr_linenumber" name="L201" href="#L201">201</a>             when(MySQLQueryHeaderBuilder.isTimestampInstantPreserved(connection)).thenThrow(expected);
+<a class="jxr_linenumber" name="L202" href="#L202">202</a>             SQLException actual = assertThrows(SQLException.<strong class="jxr_keyword">class</strong>, () -&gt; ResponsePacketBuilder.getTimestampTimeZone(<strong class="jxr_keyword">new</strong> QueryResponseHeader(Collections.singletonList(header)), connectionSession));
+<a class="jxr_linenumber" name="L203" href="#L203">203</a>             assertThat(actual, sameInstance(expected));
+<a class="jxr_linenumber" name="L204" href="#L204">204</a>         } <strong class="jxr_keyword">finally</strong> {
+<a class="jxr_linenumber" name="L205" href="#L205">205</a>             TimeZone.setDefault(originalTimeZone);
+<a class="jxr_linenumber" name="L206" href="#L206">206</a>         }
+<a class="jxr_linenumber" name="L207" href="#L207">207</a>     }
+<a class="jxr_linenumber" name="L208" href="#L208">208</a>     
+<a class="jxr_linenumber" name="L209" href="#L209">209</a>     @Test
+<a class="jxr_linenumber" name="L210" href="#L210">210</a>     <strong class="jxr_keyword">void</strong> assertConvertQueryValueWithTimeZone() {
+<a class="jxr_linenumber" name="L211" href="#L211">211</a>         Instant expectedInstant = Instant.parse(<span class="jxr_string">"2024-01-02T03:04:05.123456Z"</span>);
+<a class="jxr_linenumber" name="L212" href="#L212">212</a>         Timestamp timestamp = Timestamp.from(expectedInstant);
+<a class="jxr_linenumber" name="L213" href="#L213">213</a>         QueryHeader header = <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"foo_db"</span>, <span class="jxr_string">"foo_table"</span>, <span class="jxr_string">"foo_timestamp"</span>, <span class="jxr_string">"foo_timestamp"</span>, Types.TIMESTAMP, <span class="jxr_string">"TIMESTAMP"</span>, 26, 6, <strong class="jxr_keyword">true</strong>, false, false, false);
+<a class="jxr_linenumber" name="L214" href="#L214">214</a>         header.getProtocolAttributes().put(MySQLQueryHeaderBuilder.TIMESTAMP_INSTANT, Boolean.TRUE);
+<a class="jxr_linenumber" name="L215" href="#L215">215</a>         assertThat(ResponsePacketBuilder.convertQueryValue(timestamp, header, ZoneId.of(<span class="jxr_string">"UTC"</span>)), is(LocalDateTime.of(2024, 1, 2, 3, 4, 5, 123456000)));
+<a class="jxr_linenumber" name="L216" href="#L216">216</a>         assertThat(timestamp.toInstant(), is(expectedInstant));
+<a class="jxr_linenumber" name="L217" href="#L217">217</a>     }
+<a class="jxr_linenumber" name="L218" href="#L218">218</a>     
+<a class="jxr_linenumber" name="L219" href="#L219">219</a>     @ParameterizedTest(name = <span class="jxr_string">"{0}"</span>)
+<a class="jxr_linenumber" name="L220" href="#L220">220</a>     @MethodSource(<span class="jxr_string">"unconvertedQueryValuesArguments"</span>)
+<a class="jxr_linenumber" name="L221" href="#L221">221</a>     <strong class="jxr_keyword">void</strong> assertConvertQueryValueWithoutConversion(<strong class="jxr_keyword">final</strong> String name, <strong class="jxr_keyword">final</strong> Object value, <strong class="jxr_keyword">final</strong> QueryHeader header) {
+<a class="jxr_linenumber" name="L222" href="#L222">222</a>         assertThat(ResponsePacketBuilder.convertQueryValue(value, header, ZoneId.of(<span class="jxr_string">"UTC"</span>)), sameInstance(value));
+<a class="jxr_linenumber" name="L223" href="#L223">223</a>     }
+<a class="jxr_linenumber" name="L224" href="#L224">224</a>     
+<a class="jxr_linenumber" name="L225" href="#L225">225</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">static</strong> Stream&lt;Arguments&gt; unconvertedQueryValuesArguments() {
+<a class="jxr_linenumber" name="L226" href="#L226">226</a>         QueryHeader unmarkedHeader = <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"foo_db"</span>, <span class="jxr_string">"foo_table"</span>, <span class="jxr_string">"foo_timestamp"</span>, <span class="jxr_string">"foo_timestamp"</span>, Types.TIMESTAMP, <span class="jxr_string">"TIMESTAMP"</span>, 26, 6, <strong class="jxr_keyword">true</strong>, false, false, false);
+<a class="jxr_linenumber" name="L227" href="#L227">227</a>         QueryHeader markedHeader = <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"foo_db"</span>, <span class="jxr_string">"foo_table"</span>, <span class="jxr_string">"foo_timestamp"</span>, <span class="jxr_string">"foo_timestamp"</span>, Types.TIMESTAMP, <span class="jxr_string">"TIMESTAMP"</span>, 26, 6, <strong class="jxr_keyword">true</strong>, false, false, false);
+<a class="jxr_linenumber" name="L228" href="#L228">228</a>         markedHeader.getProtocolAttributes().put(MySQLQueryHeaderBuilder.TIMESTAMP_INSTANT, Boolean.TRUE);
+<a class="jxr_linenumber" name="L229" href="#L229">229</a>         <strong class="jxr_keyword">return</strong> Stream.of(
+<a class="jxr_linenumber" name="L230" href="#L230">230</a>                 Arguments.of(<span class="jxr_string">"unmarked-timestamp"</span>, Timestamp.from(Instant.parse(<span class="jxr_string">"2024-01-02T03:04:05.123456Z"</span>)), unmarkedHeader),
+<a class="jxr_linenumber" name="L231" href="#L231">231</a>                 Arguments.of(<span class="jxr_string">"local-datetime"</span>, LocalDateTime.of(2024, 1, 2, 3, 4, 5, 123456000), markedHeader),
+<a class="jxr_linenumber" name="L232" href="#L232">232</a>                 Arguments.of(<span class="jxr_string">"non-temporal"</span>, 7, markedHeader));
+<a class="jxr_linenumber" name="L233" href="#L233">233</a>     }
+<a class="jxr_linenumber" name="L234" href="#L234">234</a>     
+<a class="jxr_linenumber" name="L235" href="#L235">235</a>     @Test
+<a class="jxr_linenumber" name="L236" href="#L236">236</a>     <strong class="jxr_keyword">void</strong> assertConvertQueryValueWithNull() {
+<a class="jxr_linenumber" name="L237" href="#L237">237</a>         QueryHeader header = <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"foo_db"</span>, <span class="jxr_string">"foo_table"</span>, <span class="jxr_string">"foo_timestamp"</span>, <span class="jxr_string">"foo_timestamp"</span>, Types.TIMESTAMP, <span class="jxr_string">"TIMESTAMP"</span>, 26, 6, <strong class="jxr_keyword">true</strong>, false, false, false);
+<a class="jxr_linenumber" name="L238" href="#L238">238</a>         header.getProtocolAttributes().put(MySQLQueryHeaderBuilder.TIMESTAMP_INSTANT, Boolean.TRUE);
+<a class="jxr_linenumber" name="L239" href="#L239">239</a>         assertNull(ResponsePacketBuilder.convertQueryValue(<strong class="jxr_keyword">null</strong>, header, ZoneId.of(<span class="jxr_string">"UTC"</span>)));
+<a class="jxr_linenumber" name="L240" href="#L240">240</a>     }
+<a class="jxr_linenumber" name="L241" href="#L241">241</a>     
+<a class="jxr_linenumber" name="L242" href="#L242">242</a>     @Test
+<a class="jxr_linenumber" name="L243" href="#L243">243</a>     <strong class="jxr_keyword">void</strong> assertBuildUpdateResponsePackets() {
+<a class="jxr_linenumber" name="L244" href="#L244">244</a>         UpdateResponseHeader updateResponseHeader = mock(UpdateResponseHeader.<strong class="jxr_keyword">class</strong>);
+<a class="jxr_linenumber" name="L245" href="#L245">245</a>         when(updateResponseHeader.getUpdateCount()).thenReturn(10L);
+<a class="jxr_linenumber" name="L246" href="#L246">246</a>         when(updateResponseHeader.getLastInsertId()).thenReturn(100L);
+<a class="jxr_linenumber" name="L247" href="#L247">247</a>         Collection&lt;DatabasePacket&gt; actual = ResponsePacketBuilder.buildUpdateResponsePackets(updateResponseHeader, 3);
+<a class="jxr_linenumber" name="L248" href="#L248">248</a>         List&lt;DatabasePacket&gt; actualPackets = <strong class="jxr_keyword">new</strong> ArrayList&lt;&gt;(actual);
+<a class="jxr_linenumber" name="L249" href="#L249">249</a>         assertThat(actualPackets.size(), is(1));
+<a class="jxr_linenumber" name="L250" href="#L250">250</a>         MySQLOKPacket actualItem = (MySQLOKPacket) actualPackets.get(0);
+<a class="jxr_linenumber" name="L251" href="#L251">251</a>         assertThat(actualItem, isA(MySQLOKPacket.<strong class="jxr_keyword">class</strong>));
+<a class="jxr_linenumber" name="L252" href="#L252">252</a>         assertThat(actualItem.getAffectedRows(), is(10L));
+<a class="jxr_linenumber" name="L253" href="#L253">253</a>         assertThat(actualItem.getLastInsertId(), is(100L));
+<a class="jxr_linenumber" name="L254" href="#L254">254</a>         assertThat(actualItem.getStatusFlag(), is(3));
+<a class="jxr_linenumber" name="L255" href="#L255">255</a>     }
+<a class="jxr_linenumber" name="L256" href="#L256">256</a>     
+<a class="jxr_linenumber" name="L257" href="#L257">257</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">static</strong> Stream&lt;Arguments&gt; queryResponsePacketsProvider() {
+<a class="jxr_linenumber" name="L258" href="#L258">258</a>         QueryHeader mysqlDatetimeHeader = <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"foo_db"</span>, <span class="jxr_string">"foo_table"</span>, <span class="jxr_string">"foo_datetime"</span>, <span class="jxr_string">"foo_datetime"</span>, Types.TIMESTAMP, <span class="jxr_string">"DATETIME"</span>, 26, 0, <strong class="jxr_keyword">true</strong>, false, false, false);
+<a class="jxr_linenumber" name="L259" href="#L259">259</a>         mysqlDatetimeHeader.getProtocolAttributes().put(MySQLQueryHeaderBuilder.COLUMN_TYPE, MySQLBinaryColumnType.DATETIME);
+<a class="jxr_linenumber" name="L260" href="#L260">260</a>         mysqlDatetimeHeader.getProtocolAttributes().put(MySQLQueryHeaderBuilder.DECIMALS, 6);
+<a class="jxr_linenumber" name="L261" href="#L261">261</a>         QueryHeader mysqlTimestampHeader = <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"foo_db"</span>, <span class="jxr_string">"foo_table"</span>, <span class="jxr_string">"foo_timestamp"</span>, <span class="jxr_string">"foo_timestamp"</span>, Types.TIMESTAMP, <span class="jxr_string">"TIMESTAMP"</span>, 23, 0, <strong class="jxr_keyword">true</strong>, false, false, false);
+<a class="jxr_linenumber" name="L262" href="#L262">262</a>         mysqlTimestampHeader.getProtocolAttributes().put(MySQLQueryHeaderBuilder.DECIMALS, 3);
+<a class="jxr_linenumber" name="L263" href="#L263">263</a>         <strong class="jxr_keyword">return</strong> Stream.of(
+<a class="jxr_linenumber" name="L264" href="#L264">264</a>                 Arguments.of(
+<a class="jxr_linenumber" name="L265" href="#L265">265</a>                         <span class="jxr_string">"Non-binary column uses session charset and unsigned/auto_increment flags"</span>,
+<a class="jxr_linenumber" name="L266" href="#L266">266</a>                         <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"schema1"</span>, <span class="jxr_string">"table1"</span>, <span class="jxr_string">"columnLabel1"</span>, <span class="jxr_string">"columnName1"</span>, Types.INTEGER, <span class="jxr_string">"INTEGER"</span>, 6, 2, false, <strong class="jxr_keyword">true</strong>, false, <strong class="jxr_keyword">true</strong>),
+<a class="jxr_linenumber" name="L267" href="#L267">267</a>                         SESSION_CHARACTER_SET,
+<a class="jxr_linenumber" name="L268" href="#L268">268</a>                         1,
+<a class="jxr_linenumber" name="L269" href="#L269">269</a>                         SESSION_CHARACTER_SET,
+<a class="jxr_linenumber" name="L270" href="#L270">270</a>                         MySQLBinaryColumnType.LONG,
+<a class="jxr_linenumber" name="L271" href="#L271">271</a>                         MySQLColumnDefinitionFlag.PRIMARY_KEY.getValue() + MySQLColumnDefinitionFlag.UNSIGNED.getValue() + MySQLColumnDefinitionFlag.AUTO_INCREMENT.getValue(),
+<a class="jxr_linenumber" name="L272" href="#L272">272</a>                         2),
+<a class="jxr_linenumber" name="L273" href="#L273">273</a>                 Arguments.of(
+<a class="jxr_linenumber" name="L274" href="#L274">274</a>                         <span class="jxr_string">"Binary column type sets BINARY charset, binary collation and blob flag"</span>,
+<a class="jxr_linenumber" name="L275" href="#L275">275</a>                         <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"schema2"</span>, <span class="jxr_string">"table2"</span>, <span class="jxr_string">"columnLabel2"</span>, <span class="jxr_string">"columnName2"</span>, Types.BINARY, <span class="jxr_string">"BLOB"</span>, 9, 1, <strong class="jxr_keyword">true</strong>, false, <strong class="jxr_keyword">true</strong>, false),
+<a class="jxr_linenumber" name="L276" href="#L276">276</a>                         SESSION_CHARACTER_SET,
+<a class="jxr_linenumber" name="L277" href="#L277">277</a>                         2,
+<a class="jxr_linenumber" name="L278" href="#L278">278</a>                         MySQLCharacterSets.BINARY.getId(),
+<a class="jxr_linenumber" name="L279" href="#L279">279</a>                         MySQLBinaryColumnType.LONG_BLOB,
+<a class="jxr_linenumber" name="L280" href="#L280">280</a>                         MySQLColumnDefinitionFlag.NOT_NULL.getValue() + MySQLColumnDefinitionFlag.BINARY_COLLATION.getValue() + MySQLColumnDefinitionFlag.BLOB.getValue(),
+<a class="jxr_linenumber" name="L281" href="#L281">281</a>                         1),
+<a class="jxr_linenumber" name="L282" href="#L282">282</a>                 Arguments.of(
+<a class="jxr_linenumber" name="L283" href="#L283">283</a>                         <span class="jxr_string">"Binary type name only keeps session charset and binary collation without blob flag"</span>,
+<a class="jxr_linenumber" name="L284" href="#L284">284</a>                         <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"schema3"</span>, <span class="jxr_string">"table3"</span>, <span class="jxr_string">"columnLabel3"</span>, <span class="jxr_string">"columnName3"</span>, Types.VARCHAR, <span class="jxr_string">"VARBINARY"</span>, 12, 0, <strong class="jxr_keyword">true</strong>, false, false, false),
+<a class="jxr_linenumber" name="L285" href="#L285">285</a>                         SESSION_CHARACTER_SET,
+<a class="jxr_linenumber" name="L286" href="#L286">286</a>                         4,
+<a class="jxr_linenumber" name="L287" href="#L287">287</a>                         SESSION_CHARACTER_SET,
+<a class="jxr_linenumber" name="L288" href="#L288">288</a>                         MySQLBinaryColumnType.VAR_STRING,
+<a class="jxr_linenumber" name="L289" href="#L289">289</a>                         MySQLColumnDefinitionFlag.BINARY_COLLATION.getValue(),
+<a class="jxr_linenumber" name="L290" href="#L290">290</a>                         0),
+<a class="jxr_linenumber" name="L291" href="#L291">291</a>                 Arguments.of(
+<a class="jxr_linenumber" name="L292" href="#L292">292</a>                         <span class="jxr_string">"CLOB uses session charset and blob flag without binary or unsigned flags"</span>,
+<a class="jxr_linenumber" name="L293" href="#L293">293</a>                         <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"schema4"</span>, <span class="jxr_string">"table4"</span>, <span class="jxr_string">"columnLabel4"</span>, <span class="jxr_string">"columnName4"</span>, Types.CLOB, <span class="jxr_string">"BLOB SUB_TYPE TEXT"</span>, 15, 0, false, false, false, false),
+<a class="jxr_linenumber" name="L294" href="#L294">294</a>                         SESSION_CHARACTER_SET,
+<a class="jxr_linenumber" name="L295" href="#L295">295</a>                         5,
+<a class="jxr_linenumber" name="L296" href="#L296">296</a>                         SESSION_CHARACTER_SET,
+<a class="jxr_linenumber" name="L297" href="#L297">297</a>                         MySQLBinaryColumnType.BLOB,
+<a class="jxr_linenumber" name="L298" href="#L298">298</a>                         MySQLColumnDefinitionFlag.BLOB.getValue(),
+<a class="jxr_linenumber" name="L299" href="#L299">299</a>                         0),
+<a class="jxr_linenumber" name="L300" href="#L300">300</a>                 Arguments.of(
+<a class="jxr_linenumber" name="L301" href="#L301">301</a>                         <span class="jxr_string">"NCLOB uses session charset and blob flag without binary or unsigned flags"</span>,
+<a class="jxr_linenumber" name="L302" href="#L302">302</a>                         <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"schema5"</span>, <span class="jxr_string">"table5"</span>, <span class="jxr_string">"columnLabel5"</span>, <span class="jxr_string">"columnName5"</span>, Types.NCLOB, <span class="jxr_string">"NCLOB"</span>, 18, 0, false, false, false, false),
+<a class="jxr_linenumber" name="L303" href="#L303">303</a>                         SESSION_CHARACTER_SET,
+<a class="jxr_linenumber" name="L304" href="#L304">304</a>                         6,
+<a class="jxr_linenumber" name="L305" href="#L305">305</a>                         SESSION_CHARACTER_SET,
+<a class="jxr_linenumber" name="L306" href="#L306">306</a>                         MySQLBinaryColumnType.BLOB,
+<a class="jxr_linenumber" name="L307" href="#L307">307</a>                         MySQLColumnDefinitionFlag.BLOB.getValue(),
+<a class="jxr_linenumber" name="L308" href="#L308">308</a>                         0),
+<a class="jxr_linenumber" name="L309" href="#L309">309</a>                 Arguments.of(<span class="jxr_string">"time-whole-second"</span>, <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"foo_db"</span>, <span class="jxr_string">"foo_table"</span>, <span class="jxr_string">"foo_time"</span>, <span class="jxr_string">"foo_time"</span>, Types.TIME, <span class="jxr_string">"TIME"</span>, 10, 0, <strong class="jxr_keyword">true</strong>, false, false, false),
+<a class="jxr_linenumber" name="L310" href="#L310">310</a>                         SESSION_CHARACTER_SET, 0, MySQLCharacterSets.BINARY.getId(), MySQLBinaryColumnType.TIME, 0, 0),
+<a class="jxr_linenumber" name="L311" href="#L311">311</a>                 Arguments.of(<span class="jxr_string">"time-milliseconds"</span>, <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"foo_db"</span>, <span class="jxr_string">"foo_table"</span>, <span class="jxr_string">"foo_time"</span>, <span class="jxr_string">"foo_time"</span>, Types.TIME, <span class="jxr_string">"TIME"</span>, 14, 3, <strong class="jxr_keyword">true</strong>, false, false, false),
+<a class="jxr_linenumber" name="L312" href="#L312">312</a>                         SESSION_CHARACTER_SET, 0, MySQLCharacterSets.BINARY.getId(), MySQLBinaryColumnType.TIME, 0, 3),
+<a class="jxr_linenumber" name="L313" href="#L313">313</a>                 Arguments.of(<span class="jxr_string">"time-microseconds"</span>, <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"foo_db"</span>, <span class="jxr_string">"foo_table"</span>, <span class="jxr_string">"foo_time"</span>, <span class="jxr_string">"foo_time"</span>, Types.TIME, <span class="jxr_string">"TIME"</span>, 17, 6, <strong class="jxr_keyword">true</strong>, false, false, false),
+<a class="jxr_linenumber" name="L314" href="#L314">314</a>                         SESSION_CHARACTER_SET, 0, MySQLCharacterSets.BINARY.getId(), MySQLBinaryColumnType.TIME, 0, 6),
+<a class="jxr_linenumber" name="L315" href="#L315">315</a>                 Arguments.of(<span class="jxr_string">"mysql-datetime"</span>, mysqlDatetimeHeader, SESSION_CHARACTER_SET, 0, SESSION_CHARACTER_SET, MySQLBinaryColumnType.DATETIME, 0, 6),
+<a class="jxr_linenumber" name="L316" href="#L316">316</a>                 Arguments.of(<span class="jxr_string">"mysql-timestamp-precision"</span>, mysqlTimestampHeader, SESSION_CHARACTER_SET, 0, SESSION_CHARACTER_SET, MySQLBinaryColumnType.TIMESTAMP, 0, 3),
+<a class="jxr_linenumber" name="L317" href="#L317">317</a>                 Arguments.of(<span class="jxr_string">"timestamp"</span>, <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"foo_db"</span>, <span class="jxr_string">"foo_table"</span>, <span class="jxr_string">"foo_timestamp"</span>, <span class="jxr_string">"foo_timestamp"</span>, Types.TIMESTAMP, <span class="jxr_string">"TIMESTAMP"</span>, 26, 6, <strong class="jxr_keyword">true</strong>, false, false, false),
+<a class="jxr_linenumber" name="L318" href="#L318">318</a>                         SESSION_CHARACTER_SET, 0, SESSION_CHARACTER_SET, MySQLBinaryColumnType.TIMESTAMP, 0, 6),
+<a class="jxr_linenumber" name="L319" href="#L319">319</a>                 Arguments.of(<span class="jxr_string">"unconfirmed-datetime"</span>, <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"foo_db"</span>, <span class="jxr_string">"foo_table"</span>, <span class="jxr_string">"foo_datetime"</span>, <span class="jxr_string">"foo_datetime"</span>, Types.TIMESTAMP, <span class="jxr_string">"DATETIME"</span>, 26, 6, <strong class="jxr_keyword">true</strong>, false, false, false),
+<a class="jxr_linenumber" name="L320" href="#L320">320</a>                         SESSION_CHARACTER_SET, 0, SESSION_CHARACTER_SET, MySQLBinaryColumnType.TIMESTAMP, 0, 6),
+<a class="jxr_linenumber" name="L321" href="#L321">321</a>                 Arguments.of(<span class="jxr_string">"missing-type-name"</span>, <strong class="jxr_keyword">new</strong> QueryHeader(<span class="jxr_string">"foo_db"</span>, <span class="jxr_string">"foo_table"</span>, <span class="jxr_string">"foo_timestamp"</span>, <span class="jxr_string">"foo_timestamp"</span>, Types.TIMESTAMP, <span class="jxr_string">""</span>, 26, 6, <strong class="jxr_keyword">true</strong>, false, false, false),
+<a class="jxr_linenumber" name="L322" href="#L322">322</a>                         SESSION_CHARACTER_SET, 0, SESSION_CHARACTER_SET, MySQLBinaryColumnType.TIMESTAMP, 0, 6));
+<a class="jxr_linenumber" name="L323" href="#L323">323</a>     }
+<a class="jxr_linenumber" name="L324" href="#L324">324</a> }
 </pre>
 <hr/>
 <div id="footer">Copyright &#169; 2026 <a href="https://www.apache.org/">The Apache Software Foundation</a>. All rights reserved.</div>

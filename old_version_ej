@@ -1,415 +1,312 @@
-commit 14d31aa7846dc2452bce3b221f5d74c98a491fa4
-Author: Hengqian Ling <linghengqian@outlook.com>
-Date:   Mon Nov 16 01:28:30 2026 +0800
+commit 5e7e784a7536d436f0b2c6e25f7e7054b24f929a
+Author: conellimo <conellimo@gmail.com>
+Date:   Wed Dec 2 16:14:32 2026 +0300
 
-    Spring Boot Starter supports Spring Boot 2.7, 3.5 and 4.0 (#2568)
+    Fix broken user-manual links in ElasticJob docs (#2574)
     
-    * Spring Boot Starter supports Spring Boot 4
+    * Fix broken user-manual links in ElasticJob docs
     
-    Keep the default build on Spring Boot 2.7 and select Spring Boot 4.0.6 with the
-    spring-boot-4 Maven profile. Stop referencing Spring Boot 2 JDBC classes that
-    moved in Spring Boot 4, bind the tracing data source with a starter-owned
-    properties class, and run the starter tests against Spring Boot 4 in CI.
-    
-    Fixes #2506
-    
-    * Spring Boot Starter supports Spring Boot 2.7, 3.5 and 4.0
-    
-    Compile the starter against Spring Boot 2.7, the lowest supported line, so that the
-    published artifacts run on all three lines. The spring-boot-3 and spring-boot-4
-    profiles select the other lines; their versions are Maven properties in the root pom.
-    
-    CI builds and tests the starter and the Spring namespace module on Spring Boot 3 and
-    4, and runs the artifacts compiled against Spring Boot 2.7 on those lines.
-    
-    Document the supported lines, their JDK requirements and the profiles.
-    
-    Fixes #2506
-    
-    * Document Spring Framework compatibility of Spring Namespace
-    
-    The namespace module is compiled against Spring Framework 5.3, and it is tested with
-    Spring Framework 6.2 and 7.0, the Spring Framework versions of Spring Boot 3.5 and 4.0.
-    
-    * Support Spring Namespace jobs under GraalVM Native Image
-    
-    Spring AOT cannot process the private all-args constructor of JobConfiguration, nor the
-    null, collection and bean definition arguments that the namespace parser passed to it.
-    JobConfigurationFactoryBean now builds the job configuration from property values, and
-    the tracing configuration is referenced by name instead of being copied as a bean definition.
-    
-    Add native tests for one-off and scheduled jobs defined by the Spring Namespace with RDB tracing.
-    
-    Refs #2506
-    
-    * Fix Spring Namespace native job test context
-    
-    The Spring Namespace defines its own tracing configuration, so the RDB tracing of the starter
-    is disabled in SpringNamespaceJobTest. Otherwise the starter finds two TracingConfiguration beans
-    while creating the jobs of application.yml. The test also scans the same packages as the other
-    Spring Namespace native tests, so that those jobs can be created.
-    
-    Refs #2506
-    
-    * Assert the one-off job tracing by job name in Spring Namespace native test
-    
-    The assertion counted every JOB_EXECUTION_LOG row. The jobs of application.yml share the same
-    tracing storage, so they could satisfy it without the one-off job writing any event.
-    
-    Refs #2506
-    
-    * Document GraalVM Native Image coverage of Spring Namespace
-    
-    The native tests cover the registry center tags memory, etcd and nacos, one-off and
-    scheduled jobs defined by elasticjob:job with job-ref, and RDB tracing with
-    elasticjob:rdb-tracing. The zookeeper tag, the job scanner, the snapshot, and the dataflow
-    and script jobs are not covered by native tests yet.
-    
-    Refs #2506
-    
-    * Fix the error message of more than one TracingConfiguration beans
-    
-    The message named two classes that do not exist in this project, so its hint
-    pointed nowhere. Build the class name from TracingConfiguration, and suggest the
-    options that resolve the conflict: remove the extra bean, or do not set
-    elasticjob.tracing.type to RDB.
-    
-    Add ElasticJobBootstrapConfigurationTest to assert the message when the
-    application defines its own TracingConfiguration bean.
-    
-    Refs #2506
-    
-    * Compile the native test module with Java 17
-    
-    Spring AOT generates code that uses Java 9+ APIs, for example Map.of for the
-    properties of a job definition in the Spring Namespace. The native test module
-    compiles with native.java.version (17), while the rest of the project keeps
-    java.version (8).
-    
-    Refs #2506
-    
-    * Cover the dataflow and script jobs of the Spring Namespace in native tests
-    
-    The job elements of the Spring Namespace define a dataflow job with job-ref, and a
-    script job with job-type SCRIPT and the script.command.line property. The native
-    tests assert that the dataflow job processes data, and that the script job writes
-    RDB tracing events.
-    
-    The script job runs echo from the PATH, so it does not depend on the working
-    directory of the native test binary.
-    
-    Refs #2506
-    
-    * Cover the zookeeper, job-scanner and snapshot tags of the Spring Namespace in native tests
-    
-    The zookeeper test starts an in-process ZooKeeper server, which is shut down the same way as in
-    SpringBootDTest. The job-scanner test checks a schedule job and a one-off job registered by the
-    scanner. The snapshot test dumps job data through the dump port of the snapshot service.
-    
-    Refs #2506
-    
-    * Use a plain context in the Spring Namespace job-scanner native test
-    
-    The job-scanner test imported the auto-configuration through @SpringBootApplication. In the
-    native image, refreshing the context failed while parsing WebMvcAutoConfiguration, because a
-    class file it refers to is not available at runtime. Like AnnotationSpringBootTest, the context
-    now imports only the namespace resource and runs without a web environment, because only the
-    registration of the scanned jobs is asserted.
-    
-    Refs #2506
-    
-    * Keep the job scanner from registering annotation processors at native runtime
-    
-    After scanning, ClassPathBeanDefinitionScanner registers the annotation config processors into
-    the registry. The Spring AOT context of a native image does not contain them, so the job
-    scanner added a ConfigurationClassPostProcessor at runtime. That processor parsed the
-    configuration classes again, and could not read the auto configuration or the
-    @ImportResource of the test context in the native image.
-    
-    At native image runtime, JobScannerConfiguration no longer registers the annotation config
-    processors. Other runtimes keep the existing behavior, in which the processors are
-    registered like before.
-    
-    Refs #2506
-    
-    * Make the demo script of the native tests executable
-    
-    JavaTest, NacosJavaTest, MemoryJavaTest and EtcdJavaTest pass demo.sh to the script job by its
-    path, and the job runs the file directly. The file was committed as 100644, so running it fails
-    with Permission denied. These tests only schedule the job and shut it down, so the failure is
-    not observed in CI.
-    
-    Refs #2506
-    
-    * Document the Spring Namespace coverage of GraalVM Native Image tests
-    
-    The native tests cover the registry center tags memory, etcd, nacos and zookeeper, the job
-    scanner, the snapshot, RDB tracing, one-off, scheduled and non-streaming dataflow jobs defined
-    by elasticjob:job with job-ref, and script jobs with job-type SCRIPT. Jobs with other job types,
-    such as HTTP, are not covered yet.
-    
-    Refs #2506
-    
-    * Fix the Nacos registry center losing empty values and watch events
-    
-    Nacos rejects config content that is empty, and NacosIgnoredExceptionProvider ignores every
-    NacosException. Writing an empty value, such as the sharding necessary flag or the data of a
-    job node, therefore did nothing and reported no error, so the job never sharded and never ran.
-    
-    Store an empty value as a placeholder, and read the placeholder back as an empty value on every
-    read path: direct reads, the cache, and the data and cache listeners.
-    
-    Listing a pattern and cancelling that listing before the persistent watch of the same pattern
-    was registered lost all events of the watch on a real Nacos server. The persistent watches now
-    subscribe once and read their initial keys from that subscription.
-    
-    A content listener is registered at most once per data ID, because the initial listing and the
-    fuzzy watch events can both reach the same data ID.
-    
-    Refs #2506
-    
-    * Verify that the script and HTTP jobs run in native tests
-    
-    The script job tests only scheduled the job and shut it down, so they passed even when the
-    script could not run. The HTTP job tests sent their requests to https://www.apache.org and did
-    not wait for an execution either.
-    
-    The script job tests now wait for a successful execution in the RDB tracing events. The
-    Nacos and Memory script job tests get the RDB tracing configuration for that. The HTTP job
-    tests send their requests to a local HTTP server, and wait for the request and for a
-    successful execution in the RDB tracing events.
-    
-    Add a Spring Namespace test of a job with job-type HTTP. The native test image gets the http
-    URL protocol and the jdk.httpserver module.
-    
-    Refs #2506
-    
-    * Use a fixed port in the Spring Namespace HTTP job test
-    
-    The URI of the job was a placeholder, which the placeholder configurer resolves when the
-    context starts. In the native image the context is built from the AOT output, where the
-    properties of a namespace job are created with Map.of and are immutable, so the placeholder
-    cannot be replaced, and the context fails to load with an UnsupportedOperationException.
-    
-    The job now sends its requests to a fixed port of the local HTTP server, and the job
-    definition names that port as a literal. The test no longer needs a placeholder configurer.
-    
-    Refs #2506
-    
-    * Document the native coverage of HTTP jobs and the Nacos registry fix
-    
-    HTTP jobs defined by the Spring Namespace are covered by the native tests now. A native image
-    that runs HTTP jobs needs the http URL protocol, so the documentation says so.
-    
-    The release notes describe the fix of the Nacos registry center.
-    
-    Refs #2506
-    
-    * Keep Spring Namespace job properties resolvable under native image
-    
-    Spring AOT generates an immutable map for the properties of a namespace job. The placeholder
-    configurer replaces a placeholder in a property by changing the map in place, so a placeholder
-    that is resolved at runtime failed the application context with an UnsupportedOperationException
-    in the native image. A list of job listener types had the same problem.
-    
-    The properties and the job listener types are arrays in the bean definitions now, and
-    JobConfigurationFactoryBean converts them when it builds the job configuration. Spring AOT
-    generates arrays as mutable arrays, and the placeholder configurer replaces their elements.
-    
-    The Spring Namespace HTTP job test uses a placeholder for its URI again, so that it covers
-    this case.
-    
-    Refs #2506
-    
-    * Keep a single release note for this pull request
-    
-    The native test coverage and the Nacos registry center fix are described in the pull request
-    itself, so the release notes keep one entry for it.
-    
-    Refs #2506
-    
-    * Describe the custom job types that the native tests do not cover
-    
-    The built-in job types of the Spring Namespace, SCRIPT and HTTP, are covered by the native tests.
-    The remaining job types are custom typed job item executors registered through SPI, which the
-    native tests of ElasticJob do not cover.
-    
-    Refs #2506
-    
-    * Cover a custom typed job item executor registered through SPI in the native tests
-    
-    A job defined by the Spring Namespace with a custom job type runs the typed job item executor
-    that is registered through SPI. The native tests did not cover that path.
-    
-    The test executor is registered in META-INF/services. Its constructors and methods are
-    registered for reflection in the native image build. The job writes its RDB tracing events,
-    like the other namespace jobs of the native tests.
-    
-    Refs #2506
-    
-    * Document the native coverage of custom job types registered through SPI
-    
-    The native tests cover a job with a custom job type, whose typed job item executor is
-    registered through SPI. The documentation no longer lists custom job types as uncovered, and
-    says that the executor class is registered for reflection in the native image build.
-    
-    Refs #2506
-    
-    * Describe the native test metadata of the custom executor in reachability metadata format
-    
-    The native test metadata moves from reflect-config.json to reachability-metadata.json, the same
-    format as elasticjob-reachability-metadata. The executor is registered for reflection on the
-    condition that ElasticJobExecutor is reached, because that class loads the typed job item
-    executors through SPI, and the SPI service file is declared as a resource.
-    
-    The old file name is also the name of the reflect-config.json that Spring AOT generates into the
-    same directory, so one of the two copies overwrote the other in the build output. The new name
-    avoids that collision.
-    
-    Refs #2506
-    
-    * Remove the reachability metadata of the custom executor, which the native tests do not need
-    
-    The native tests pass with each of four variants of this file (no file, only the type, only the
-    public constructor, and only the SPI service resource), each with 61 of 61 test cases successful
-    on the GitHub runner. The variant without the file is the smallest one, so the file is removed.
-    The custom executor is registered through META-INF/services and has a public no-argument
-    constructor.
-    
-    Refs #2506
-    
-    * Describe the custom executor of the native tests without a reflection registration
-    
-    The native tests pass without reachability metadata for the custom executor, so the documentation
-    no longer says that the executor class is registered for reflection in the native image build.
-    
-    Refs #2506
+    * Point the dump page links at the sections that document the dump port
 
-diff --git a/docs/content/user-manual/configuration/graalvm-native-image.cn.md b/docs/content/user-manual/configuration/graalvm-native-image.cn.md
-index a34dacd73..582dc3078 100644
---- a/docs/content/user-manual/configuration/graalvm-native-image.cn.md
-+++ b/docs/content/user-manual/configuration/graalvm-native-image.cn.md
-@@ -303,7 +303,9 @@ public class ExampleUtils {
+diff --git a/docs/content/faq/_index.cn.md b/docs/content/faq/_index.cn.md
+index 3b8ee6946..5ab18ea36 100644
+--- a/docs/content/faq/_index.cn.md
++++ b/docs/content/faq/_index.cn.md
+@@ -57,7 +57,7 @@ ElasticJob 提出了 overwrite 概念，可通过 JobConfiguration 或 Spring 
  
- 3. `企业微信通知策略`，`钉钉通知策略`，`邮件通知策略`尚未在 GraalVM Native Image 下可用。
+ 分布式问题非常难于调试和重现，为此 ElasticJob 提供了 dump 命令。
  
--4. ElasticJob 的 Spring 命名空间集成模块 `org.apache.shardingsphere.elasticjob:elasticjob-spring-namespace` 尚未在 GraalVM Native Image 下可用。
-+4. ElasticJob 的 Spring 命名空间集成模块 `org.apache.shardingsphere.elasticjob:elasticjob-spring-namespace` 已有 native 测试覆盖注册中心标签 `elasticjob:memory`、`elasticjob:etcd`、`elasticjob:nacos` 和 `elasticjob:zookeeper`、作业扫描 `elasticjob:job-scanner`、快照导出 `elasticjob:snapshot`，以及 RDB 事件追踪 `elasticjob:rdb-tracing`。通过 `elasticjob:job` 和 `job-ref` 定义的一次性作业、定时作业和非流式数据流作业，以及 `job-type` 为 `SCRIPT` 和 `HTTP` 的脚本作业和 HTTP 作业，也已有 native 测试覆盖。`job-type` 为通过 SPI 注册的自定义类型化作业执行器的作业，也已有 native 测试覆盖。测试中的自定义执行器拥有公有无参构造器，无需额外的 reachability 元数据即可在 native 构建中运行。
-+
-+5. `job-type` 为 `HTTP` 的作业通过 `java.net.HttpURLConnection` 访问 `http` 地址，因此 GraalVM Native Image 构建时需要启用 `http` URL 协议，例如使用 `--enable-url-protocols=http`。
+-如果您怀疑某些场景出现问题，可参照[作业信息导出](/cn/user-manual/elasticjob/operation/dump/)将作业运行时信息提交至社区。
++如果您怀疑某些场景出现问题，可参照[作业信息导出](/cn/user-manual/operation/dump/)将作业运行时信息提交至社区。
+ ElasticJob 已将 IP 地址等敏感信息过滤，导出的信息可在公网安全传输。
  
- ## 贡献 GraalVM Reachability Metadata
+ ## 7. 控制台界面无法正常显示?
+diff --git a/docs/content/faq/_index.en.md b/docs/content/faq/_index.en.md
+index cfd93ec08..3bd862cc1 100644
+--- a/docs/content/faq/_index.en.md
++++ b/docs/content/faq/_index.en.md
+@@ -57,7 +57,7 @@ Answer:
  
-diff --git a/docs/content/user-manual/configuration/graalvm-native-image.en.md b/docs/content/user-manual/configuration/graalvm-native-image.en.md
-index e67321690..65fe6eb1d 100644
---- a/docs/content/user-manual/configuration/graalvm-native-image.en.md
-+++ b/docs/content/user-manual/configuration/graalvm-native-image.en.md
-@@ -312,7 +312,9 @@ public class ExampleUtils {
+ Distributed problems are very difficult to debug and reproduce. For this reason, `ElasticJob` provides the `dump` command.
  
- 3. `WeCom Notification Policy`, `DingTalk Notification Policy`, and `Email Notification Policy` are not yet available under GraalVM Native Image.
+-If you suspect a problem in some scenarios, you can refer to the [dump](/en/user-manual/elasticjob/operation/dump/) document to submit the job runtime information to the community.
++If you suspect a problem in some scenarios, you can refer to the [dump](/en/user-manual/operation/dump/) document to submit the job runtime information to the community.
+ `ElasticJob` has filtered sensitive information such as `IP`, and the dump file can be safely transmitted on the Internet.
  
--4. The Spring namespace integration module `org.apache.shardingsphere.elasticjob:elasticjob-spring-namespace` of ElasticJob is not yet available under GraalVM Native Image.
-+4. The Spring namespace integration module `org.apache.shardingsphere.elasticjob:elasticjob-spring-namespace` is covered by native tests for the registry center tags `elasticjob:memory`, `elasticjob:etcd`, `elasticjob:nacos` and `elasticjob:zookeeper`, for the job scanner `elasticjob:job-scanner`, for the snapshot `elasticjob:snapshot`, and for RDB tracing with `elasticjob:rdb-tracing`. Jobs defined by `elasticjob:job` are covered for one-off, scheduled and non-streaming dataflow jobs with `job-ref`, and for script jobs and HTTP jobs with `job-type` as `SCRIPT` and `HTTP`. Jobs with a custom `job-type`, which is a typed job item executor registered through SPI, are covered by native tests as well. The custom executor in the tests has a public no-argument constructor and needs no additional reachability metadata to run in the native image build.
-+
-+5. Jobs defined by `elasticjob:job` with `job-type` as `HTTP` connect to `http` URIs with `java.net.HttpURLConnection`, so the GraalVM Native Image build must enable the `http` URL protocol, for example with `--enable-url-protocols=http`.
+ ## 7. Why can't the Console page display normally?
+diff --git a/docs/content/user-manual/configuration/_index.cn.md b/docs/content/user-manual/configuration/_index.cn.md
+index e77f04ceb..d30e5010c 100644
+--- a/docs/content/user-manual/configuration/_index.cn.md
++++ b/docs/content/user-manual/configuration/_index.cn.md
+@@ -97,19 +97,19 @@ ElasticJob 支持多种注册中心类型，详细配置请参见[注册中心
  
- ## Contribute GraalVM Reachability Metadata
+ **jobShardingStrategyType:**
  
-diff --git a/docs/content/user-manual/configuration/spring-boot-starter.cn.md b/docs/content/user-manual/configuration/spring-boot-starter.cn.md
-index 150f10726..793bc3f48 100644
---- a/docs/content/user-manual/configuration/spring-boot-starter.cn.md
-+++ b/docs/content/user-manual/configuration/spring-boot-starter.cn.md
-@@ -14,6 +14,13 @@ chapter = true
- </dependency>
- ```
+-详情请参见[内置分片策略列表](/cn/user-manual/elasticjob/configuration/built-in-strategy/sharding)。
++详情请参见[内置分片策略列表](/cn/user-manual/configuration/built-in-strategy/sharding)。
  
-+## Spring Boot 兼容性
-+
-+Starter 以 Spring Boot 2.7 编译。同一套构件在 Spring Boot 2.7、3.5 和 4.0 上测试，应用无论运行在哪一条线上，都使用同一个依赖。
-+
-+- Spring Boot 2.7 要求 JDK 8 或更高版本。
-+- Spring Boot 3.5 和 4.0 要求 JDK 17 或更高版本，与 Spring Boot 本身的要求一致。
-+
- ## 注册中心配置
+ **jobExecutorThreadPoolSizeProviderType:**
  
- 配置前缀：`elasticjob.reg-center`
-diff --git a/docs/content/user-manual/configuration/spring-boot-starter.en.md b/docs/content/user-manual/configuration/spring-boot-starter.en.md
-index 057bbf468..8dc574e51 100644
---- a/docs/content/user-manual/configuration/spring-boot-starter.en.md
-+++ b/docs/content/user-manual/configuration/spring-boot-starter.en.md
-@@ -14,6 +14,14 @@ To use the Spring boot, user need to add the dependency of the `elasticjob-sprin
- </dependency>
- ```
+-详情请参见[内置线程池策略列表](/cn/user-manual/elasticjob/configuration/built-in-strategy/thread-pool)。
++详情请参见[内置线程池策略列表](/cn/user-manual/configuration/built-in-strategy/thread-pool)。
  
-+## Spring Boot Compatibility
-+
-+The starter is compiled against Spring Boot 2.7. The same artifacts are tested on Spring Boot 2.7, 3.5 and 4.0,
-+so applications on any of these lines use the same dependency.
-+
-+- Spring Boot 2.7 requires JDK 8 or above.
-+- Spring Boot 3.5 and 4.0 require JDK 17 or above, as Spring Boot itself does.
-+
- ## Registry Center Configuration
+ **jobErrorHandlerType:**
  
- Prefix: `elasticjob.reg-center`
-diff --git a/docs/content/user-manual/configuration/spring-namespace.cn.md b/docs/content/user-manual/configuration/spring-namespace.cn.md
-index 54cadcb8a..0ea318199 100644
---- a/docs/content/user-manual/configuration/spring-namespace.cn.md
-+++ b/docs/content/user-manual/configuration/spring-namespace.cn.md
-@@ -16,6 +16,10 @@ chapter = true
+-详情请参见[内置错误处理策略列表](/cn/user-manual/elasticjob/configuration/built-in-strategy/error-handler)。
++详情请参见[内置错误处理策略列表](/cn/user-manual/configuration/built-in-strategy/error-handler)。
  
- 命名空间：[http://shardingsphere.apache.org/schema/elasticjob/elasticjob.xsd](http://shardingsphere.apache.org/schema/elasticjob/elasticjob.xsd)
+ **props:**
  
-+## Spring Framework 兼容性
-+
-+命名空间模块以 Spring Framework 5.3 编译，并使用 Spring Boot 3.5 和 4.0 对应的 Spring Framework 6.2 和 7.0 进行测试。Spring Framework 6 和 7 要求 JDK 17 或更高版本。
-+
- ## 注册中心配置
+-详情请参见[作业属性配置列表](/cn/user-manual/elasticjob/configuration/props)。
++详情请参见[作业属性配置列表](/cn/user-manual/configuration/props)。
  
- \<elasticjob:zookeeper />
-diff --git a/docs/content/user-manual/configuration/spring-namespace.en.md b/docs/content/user-manual/configuration/spring-namespace.en.md
-index aa7b2480d..f787c4606 100644
---- a/docs/content/user-manual/configuration/spring-namespace.en.md
-+++ b/docs/content/user-manual/configuration/spring-namespace.en.md
-@@ -16,6 +16,11 @@ To use the Spring namespace, user need to add the dependency of the `elasticjob-
+ **disabled:**
  
- Spring namespace: [http://shardingsphere.apache.org/schema/elasticjob/elasticjob.xsd](http://shardingsphere.apache.org/schema/elasticjob/elasticjob.xsd)
+diff --git a/docs/content/user-manual/configuration/_index.en.md b/docs/content/user-manual/configuration/_index.en.md
+index 3c00535aa..274f36112 100644
+--- a/docs/content/user-manual/configuration/_index.en.md
++++ b/docs/content/user-manual/configuration/_index.en.md
+@@ -96,19 +96,19 @@ Less than `1` means no repair is performed.
  
-+## Spring Framework Compatibility
-+
-+The namespace module is compiled against Spring Framework 5.3, and it is tested with Spring Framework 6.2 and 7.0,
-+the Spring Framework versions of Spring Boot 3.5 and 4.0. Spring Framework 6 and 7 require JDK 17 or above.
-+
- ## Registry Center Configuration
+ **jobShardingStrategyType:**
  
- \<elasticjob:zookeeper />
+-For details, see[Job Sharding Strategy](/en/user-manual/elasticjob/configuration/built-in-strategy/sharding)。
++For details, see[Job Sharding Strategy](/en/user-manual/configuration/built-in-strategy/sharding)。
+ 
+ **jobExecutorThreadPoolSizeProviderType:**
+ 
+-For details, see[Thread Pool Strategy](/en/user-manual/elasticjob/configuration/built-in-strategy/thread-pool)。
++For details, see[Thread Pool Strategy](/en/user-manual/configuration/built-in-strategy/thread-pool)。
+ 
+ **jobErrorHandlerType:**
+ 
+-For details, see[Error Handler Strategy](/en/user-manual/elasticjob/configuration/built-in-strategy/error-handler)。
++For details, see[Error Handler Strategy](/en/user-manual/configuration/built-in-strategy/error-handler)。
+ 
+ **props:**
+ 
+-For details, see[Job Properties](/en/user-manual/elasticjob/configuration/props)。
++For details, see[Job Properties](/en/user-manual/configuration/props)。
+ 
+ **disabled:**
+ 
+diff --git a/docs/content/user-manual/operation/dump.cn.md b/docs/content/user-manual/operation/dump.cn.md
+index 0f103fec2..a02d221b9 100644
+--- a/docs/content/user-manual/operation/dump.cn.md
++++ b/docs/content/user-manual/operation/dump.cn.md
+@@ -11,9 +11,9 @@ chapter = true
+ 
+ ## 开启监听端口
+ 
+-使用 Java API 开启导出端口配置请参见[Java API 作业信息导出配置](/cn/user-manual/elasticjob/configuration/java-api)。
+-使用 Spring Boot Starter 开启导出端口配置请参见[Spring Boot Starter 作业信息导出配置](/cn/user-manual/elasticjob/configuration/java-api)。
+-使用 Spring 命名空间 开启导出端口配置请参见[Spring 命名空间 作业信息导出配置](/cn/user-manual/elasticjob/configuration/spring-namespace)。
++使用 Java API 开启导出端口配置请参见[Java API 作业信息导出配置](/cn/user-manual/usage/job-api/java-api/#配置作业导出端口)。
++使用 Spring Boot Starter 开启导出端口配置请参见[Spring Boot Starter 作业信息导出配置](/cn/user-manual/configuration/spring-boot-starter/#作业信息导出配置)。
++使用 Spring 命名空间 开启导出端口配置请参见[Spring 命名空间 作业信息导出配置](/cn/user-manual/configuration/spring-namespace)。
+ 
+ ## 执行导出命令
+ 
+diff --git a/docs/content/user-manual/operation/dump.en.md b/docs/content/user-manual/operation/dump.en.md
+index 95ebbaa9b..f82bd956a 100644
+--- a/docs/content/user-manual/operation/dump.en.md
++++ b/docs/content/user-manual/operation/dump.en.md
+@@ -12,9 +12,9 @@ For security reason, the information dumped had already mask sensitive informati
+ 
+ ## Open Listener Port
+ 
+-To open listener port using Java, refer to [Java API job information export configuration](/en/user-manual/elasticjob/configuration/java-api).
+-To open listener port using Spring Boot Starter, refer to [Spring Boot Starter job information export configuration](/en/user-manual/elasticjob/configuration/java-api).
+-To open listener port using Spring Namespace, refer to [Spring namespace job information export configuration](/en/user-manual/elasticjob/configuration/spring-namespace).
++To open listener port using Java, refer to [Java API job information export configuration](/en/user-manual/usage/job-api/java-api/#job-dump).
++To open listener port using Spring Boot Starter, refer to [Spring Boot Starter job information export configuration](/en/user-manual/configuration/spring-boot-starter/#dump-job-info-configuration).
++To open listener port using Spring Namespace, refer to [Spring namespace job information export configuration](/en/user-manual/configuration/spring-namespace).
+ 
+ ## Execute Dump
+ 
+diff --git a/docs/content/user-manual/usage/job-api/java-api.cn.md b/docs/content/user-manual/usage/job-api/java-api.cn.md
+index 9d9e90334..8746e7510 100644
+--- a/docs/content/user-manual/usage/job-api/java-api.cn.md
++++ b/docs/content/user-manual/usage/job-api/java-api.cn.md
+@@ -122,7 +122,7 @@ public class JobDemo {
+ 
+ 由于无法在生产环境调试，通过 dump 命令可以把作业内部相关信息导出，方便开发者调试分析；
+ 
+-导出命令的使用请参见[运维指南](/cn/user-manual/elasticjob/operation/dump)。
++导出命令的使用请参见[运维指南](/cn/user-manual/operation/dump)。
+ 
+ 以下示例用于展示如何通过 SnapshotService 开启用于导出命令的监听端口。
+ 
+@@ -240,7 +240,7 @@ public class JobDemo {
+ 
+ ### 邮件通知策略
+ 
+-请参考 [这里](/cn/user-manual/elasticjob/configuration/built-in-strategy/error-handler/#邮件通知策略) 了解更多。
++请参考 [这里](/cn/user-manual/configuration/built-in-strategy/error-handler/#邮件通知策略) 了解更多。
+ 
+ Maven POM:
+ ```xml
+@@ -294,7 +294,7 @@ public class JobDemo {
+ 
+ ### 企业微信通知策略
+ 
+-请参考 [这里](/cn/user-manual/elasticjob/configuration/built-in-strategy/error-handler/#企业微信通知策略) 了解更多。
++请参考 [这里](/cn/user-manual/configuration/built-in-strategy/error-handler/#企业微信通知策略) 了解更多。
+ 
+ Maven POM:
+ ```xml
+@@ -344,7 +344,7 @@ public class JobDemo {
+ 
+ ### 钉钉通知策略
+ 
+-请参考 [这里](/cn/user-manual/elasticjob/configuration/built-in-strategy/error-handler/#钉钉通知策略) 了解更多。
++请参考 [这里](/cn/user-manual/configuration/built-in-strategy/error-handler/#钉钉通知策略) 了解更多。
+ 
+ Maven POM:
+ ```xml
+diff --git a/docs/content/user-manual/usage/job-api/java-api.en.md b/docs/content/user-manual/usage/job-api/java-api.en.md
+index 9d93984c1..45d8cd1ec 100644
+--- a/docs/content/user-manual/usage/job-api/java-api.en.md
++++ b/docs/content/user-manual/usage/job-api/java-api.en.md
+@@ -122,7 +122,7 @@ Using ElasticJob may meet some distributed problem which is not easy to observe.
+ 
+ Because of developer can not debug in production environment, ElasticJob provide `dump` command to export job runtime information for debugging.
+ 
+-Please refer to [Operation Manual](/en/user-manual/elasticjob/operation/dump) for more details.
++Please refer to [Operation Manual](/en/user-manual/operation/dump) for more details.
+ 
+ The example below is how to configure spring namespace for open listener port to dump.
+ 
+@@ -239,7 +239,7 @@ public class JobDemo {
+ 
+ ### Email Notification Strategy
+ 
+-Please refer to [here](/en/user-manual/elasticjob/configuration/built-in-strategy/error-handler/#email-notification-strategy) for more details.
++Please refer to [here](/en/user-manual/configuration/built-in-strategy/error-handler/#email-notification-strategy) for more details.
+ 
+ Maven POM:
+ ```xml
+@@ -293,7 +293,7 @@ public class JobDemo {
+ 
+ ### Wechat Enterprise Notification Strategy
+ 
+-Please refer to [here](/en/user-manual/elasticjob/configuration/built-in-strategy/error-handler/#wechat-enterprise-notification-strategy) for more details.
++Please refer to [here](/en/user-manual/configuration/built-in-strategy/error-handler/#wechat-enterprise-notification-strategy) for more details.
+ 
+ Maven POM:
+ ```xml
+@@ -342,7 +342,7 @@ public class JobDemo {
+ 
+ ### Dingtalk Notification Strategy
+ 
+-Please refer to [here](/en/user-manual/elasticjob/configuration/built-in-strategy/error-handler/#dingtalk-notification-strategy) for more details.
++Please refer to [here](/en/user-manual/configuration/built-in-strategy/error-handler/#dingtalk-notification-strategy) for more details.
+ 
+ Maven POM:
+ 
 diff --git a/docs/content/user-manual/usage/job-api/spring-boot-starter.cn.md b/docs/content/user-manual/usage/job-api/spring-boot-starter.cn.md
-index 242fc15cb..e4d8a215f 100644
+index e4d8a215f..8a1fa6d44 100644
 --- a/docs/content/user-manual/usage/job-api/spring-boot-starter.cn.md
 +++ b/docs/content/user-manual/usage/job-api/spring-boot-starter.cn.md
-@@ -8,8 +8,8 @@ ElasticJob 提供自定义的 Spring Boot Starter，可以与 Spring Boot 配合
- 基于 ElasticJob Spring Boot Starter 使用 ElasticJob ，用户无需手动创建 CoordinatorRegistryCenter、JobBootstrap 等实例，
- 只需实现核心作业逻辑并辅以少量配置，即可利用轻量、无中心化的 ElasticJob 解决分布式调度问题。
+@@ -124,7 +124,7 @@ public class ElasticJobConfig {
+ 用户不应该使用 `jakarta.annotation.Resource` 等部分违反 Spring Boot 最佳实践的注解来注入定义的一次性任务的 Spring Bean。
  
--以下内容仅通过 Spring Boot 3 作为演示。 
--相关内容在 Spring Boot 2 上仍可能有效，但由于 Spring Boot 2 已经结束维护，不对 Spring Boot 2 做任何可用性假设。
-+以下内容以 Spring Boot 3 作为演示，同样适用于 Spring Boot 2.7 和 4.0，
-+参见 [Spring Boot 兼容性](/cn/user-manual/configuration/spring-boot-starter/)。
+ `OneOffJobBootstrap` bean 的名称通过属性 jobBootstrapBeanName 配置，注入时需要指定依赖的 bean 名称。
+-具体配置请参考[配置文档](/cn/user-manual/elasticjob/configuration/spring-boot-starter)。
++具体配置请参考[配置文档](/cn/user-manual/configuration/spring-boot-starter)。
  
- ## 作业配置
+ ```yaml
+ elasticjob:
+@@ -211,7 +211,7 @@ elasticjob:
  
+ ### 邮件通知策略
+ 
+-请参考 [这里](/cn/user-manual/elasticjob/configuration/built-in-strategy/error-handler/#邮件通知策略) 了解更多。
++请参考 [这里](/cn/user-manual/configuration/built-in-strategy/error-handler/#邮件通知策略) 了解更多。
+ 
+ Maven POM:
+ ```xml
+@@ -245,7 +245,7 @@ elasticjob:
+ 
+ ### 企业微信通知策略
+ 
+-请参考 [这里](/cn/user-manual/elasticjob/configuration/built-in-strategy/error-handler/#企业微信通知策略) 了解更多。
++请参考 [这里](/cn/user-manual/configuration/built-in-strategy/error-handler/#企业微信通知策略) 了解更多。
+ 
+ Maven POM:
+ ```xml
+@@ -272,7 +272,7 @@ elasticjob:
+ 
+ ### 钉钉通知策略
+ 
+-请参考 [这里](/cn/user-manual/elasticjob/configuration/built-in-strategy/error-handler/#钉钉通知策略) 了解更多。
++请参考 [这里](/cn/user-manual/configuration/built-in-strategy/error-handler/#钉钉通知策略) 了解更多。
+ 
+ Maven POM:
+ ```xml
 diff --git a/docs/content/user-manual/usage/job-api/spring-boot-starter.en.md b/docs/content/user-manual/usage/job-api/spring-boot-starter.en.md
-index ec976e895..1a7a6e91c 100644
+index 1a7a6e91c..00a237134 100644
 --- a/docs/content/user-manual/usage/job-api/spring-boot-starter.en.md
 +++ b/docs/content/user-manual/usage/job-api/spring-boot-starter.en.md
-@@ -8,8 +8,8 @@ ElasticJob provides a customized Spring Boot Starter, which can be used in conju
- Developers are free from configuring CoordinatorRegistryCenter, JobBootstrap by using ElasticJob Spring Boot Starter.
- What developers need to solve distributed scheduling problem are job implementations with a little configuration.
+@@ -126,7 +126,7 @@ Trigger the job by invoking `execute()` method manually.
+ Users should not use annotations such as `jakarta.annotation.Resource` which partially violate Spring Boot best practices to inject Spring beans that define one-time tasks.
  
--The following content is only demonstrated through Spring Boot 3. 
--The relevant content may still be valid on Spring Boot 2, but since Spring Boot 2 has ended maintenance, no availability assumptions are made for Spring Boot 2.
-+The following content is demonstrated through Spring Boot 3. The same content applies to Spring Boot 2.7 and 4.0,
-+see [Spring Boot Compatibility](/en/user-manual/configuration/spring-boot-starter/#spring-boot-compatibility).
+ The bean name of `OneOffJobBootstrap` is specified by property "jobBootstrapBeanName",
+-Please refer to [Spring Boot Starter Configuration](/en/user-manual/elasticjob/configuration/spring-boot-starter).
++Please refer to [Spring Boot Starter Configuration](/en/user-manual/configuration/spring-boot-starter).
  
- ## Job configuration
+ ```yaml
+ elasticjob:
+@@ -211,7 +211,7 @@ elasticjob:
+ 
+ ### Email Notification Strategy
+ 
+-Please refer to [here](/en/user-manual/elasticjob/configuration/built-in-strategy/error-handler/#email-notification-strategy) for more details.
++Please refer to [here](/en/user-manual/configuration/built-in-strategy/error-handler/#email-notification-strategy) for more details.
+ 
+ Maven POM:
+ ```xml
+@@ -245,7 +245,7 @@ elasticjob:
+ 
+ ### Wechat Enterprise Notification Strategy
+ 
+-Please refer to [here](/en/user-manual/elasticjob/configuration/built-in-strategy/error-handler/#wechat-enterprise-notification-strategy) for more details.
++Please refer to [here](/en/user-manual/configuration/built-in-strategy/error-handler/#wechat-enterprise-notification-strategy) for more details.
+ 
+ Maven POM:
+ ```xml
+@@ -271,7 +271,7 @@ elasticjob:
+ 
+ ### Dingtalk Notification Strategy
+ 
+-Please refer to [here](/en/user-manual/elasticjob/configuration/built-in-strategy/error-handler/#dingtalk-notification-strategy) for more details.
++Please refer to [here](/en/user-manual/configuration/built-in-strategy/error-handler/#dingtalk-notification-strategy) for more details.
+ 
+ Maven POM:
+ ```xml
+diff --git a/docs/content/user-manual/usage/job-api/spring-namespace.cn.md b/docs/content/user-manual/usage/job-api/spring-namespace.cn.md
+index b1f314921..18e62abd2 100644
+--- a/docs/content/user-manual/usage/job-api/spring-namespace.cn.md
++++ b/docs/content/user-manual/usage/job-api/spring-namespace.cn.md
+@@ -103,7 +103,7 @@ public final class SpringMain {
+ 
+ 由于无法在生产环境调试，通过 dump 命令可以把作业内部相关信息导出，方便开发者调试分析；
+ 
+-导出命令的使用请参见[运维指南](/cn/user-manual/elasticjob/operation/dump)。
++导出命令的使用请参见[运维指南](/cn/user-manual/operation/dump)。
+ 
+ 以下示例用于展示如何通过 Spring 命名空间开启用于导出命令的监听端口。
+ 
+diff --git a/docs/content/user-manual/usage/job-api/spring-namespace.en.md b/docs/content/user-manual/usage/job-api/spring-namespace.en.md
+index b9d17652a..c409bcd08 100644
+--- a/docs/content/user-manual/usage/job-api/spring-namespace.en.md
++++ b/docs/content/user-manual/usage/job-api/spring-namespace.en.md
+@@ -105,7 +105,7 @@ Using ElasticJob may meet some distributed problem which is not easy to observe.
+ 
+ Because of developer can not debug in production environment, ElasticJob provide `dump` command to export job runtime information for debugging.
+ 
+-Please refer to [Operation Manual](/en/user-manual/elasticjob/operation/dump) for more details.
++Please refer to [Operation Manual](/en/user-manual/operation/dump) for more details.
+ 
+ The example below is how to configure SnapshotService for open listener port to dump.
  

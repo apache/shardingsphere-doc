@@ -37,7 +37,9 @@ Maven 依赖 &amp;lt;dependency&amp;gt; &amp;lt;groupId&amp;gt;org.apache.shardi
       
       <guid>https://shardingsphere.apache.org/elasticjob/current/cn/dev-manual/sharding/</guid>
       <description>作业分片策略，用于将作业在分布式环境下分解成为任务使用。
-   SPI 名称 详细说明     JobShardingStrategy 作业分片策略       已知实现类 详细说明     AverageAllocationJobShardingStrategy 根据分片项平均分片   OdevitySortByNameJobShardingStrategy 根据作业名称哈希值的奇偶数决定按照作业服务器 IP 升序或是降序的方式分片   RotateServerByNameJobShardingStrategy 根据作业名称轮询分片    </description>
+   SPI 名称 详细说明     JobShardingStrategy 作业分片策略       已知实现类 详细说明     AverageAllocationJobShardingStrategy 根据分片项平均分片   OdevitySortByNameJobShardingStrategy 根据作业名称哈希值的奇偶数决定按照作业服务器 IP 升序或是降序的方式分片   RoundRobinByNameJobShardingStrategy 根据作业名称轮询分片   SingleShardingBalanceJobShardingStrategy 根据作业名称哈希值和当前时间轮换作业实例顺序后平均分片    在自定义分片策略中识别作业实例 JobShardingStrategy#sharding 的 jobInstances 参数是所有参与分片的作业实例。 自定义分片策略可以通过 JobInstance 识别作业实例，从而将分片项分配给指定的作业实例，例如按机房或单元分片：
+ JobInstance#getServerIp()：作业实例所在作业服务器的 IP 地址。可通过系统属性 elasticjob.instance.ip 或环境变量 ELASTICJOB_INSTANCE_IP 指定。 JobInstance#getLabels()：作业实例的标签，多个标签以逗号分隔，没有配置标签时为 null。可通过系统属性 elasticjob.instance.labels 或环境变量 ELASTICJOB_INSTANCE_LABELS 配置。  这些配置的详细说明请参考部署指南。标签在作业实例启动时读取，修改后需要重启作业实例才能生效。
+作业实例主键（JobInstance#getJobInstanceId()）仅用于唯一标识作业实例，其格式属于内部实现，请不要通过解析主键来获取 IP 地址等信息。</description>
     </item>
     
     <item>
@@ -91,7 +93,7 @@ public class MyElasticJob implements SimpleJob { @Override public void execute(S
       <guid>https://shardingsphere.apache.org/elasticjob/current/cn/user-manual/usage/job-listener/listener-interface/</guid>
       <description>常规监听器 若作业处理作业服务器的文件，处理完成后删除文件，可考虑使用每个节点均执行清理任务。 此类型任务实现简单，且无需考虑全局分布式任务是否完成，应尽量使用此类型监听器。
 public class MyJobListener implements ElasticJobListener { @Override public void beforeJobExecuted(ShardingContexts shardingContexts) { // do something ...  } @Override public void afterJobExecuted(ShardingContexts shardingContexts) { // do something ...  } @Override public String getType() { return &amp;#34;simpleJobListener&amp;#34;; } } 分布式监听器 若作业处理数据库数据，处理完成后只需一个节点完成数据清理任务即可。 此类型任务处理复杂，需同步分布式环境下作业的状态同步，提供了超时设置来避免作业不同步导致的死锁，应谨慎使用。
-public class MyDistributeOnceJobListener extends AbstractDistributeOnceElasticJobListener { private static final long startTimeoutMills = 3000; private static final long completeTimeoutMills = 3000; public MyDistributeOnceJobListener() { super(startTimeoutMills, completeTimeoutMills); } @Override public void doBeforeJobExecutedAtLastStarted(ShardingContexts shardingContexts) { // do something .</description>
+public class MyDistributeOnceJobListener extends AbstractDistributeOnceElasticJobListener { private static final long STARTED_TIMEOUT_MILLISECONDS = 3000L; private static final long COMPLETED_TIMEOUT_MILLISECONDS = 3000L; public MyDistributeOnceJobListener() { super(STARTED_TIMEOUT_MILLISECONDS, COMPLETED_TIMEOUT_MILLISECONDS); } @Override public void doBeforeJobExecutedAtLastStarted(ShardingContexts shardingContexts) { // do something .</description>
     </item>
     
     <item>
@@ -109,7 +111,8 @@ public class MyDistributeOnceJobListener extends AbstractDistributeOnceElasticJo
       <pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate>
       
       <guid>https://shardingsphere.apache.org/elasticjob/current/cn/user-manual/operation/deploy-guide/</guid>
-      <description>应用部署  启动 ElasticJob 指定注册中心的 ZooKeeper。 运行包含 ElasticJob 和业务代码的 jar 文件。不限于 jar 或 war 的启动方式。 当作业服务器配置多网卡时，可通过设置系统变量 elasticjob.preferred.network.interface 指定网卡地址或 elasticjob.preferred.network.ip 指定IP。 ElasticJob 默认获取网卡列表中第一个非回环可用 IPV4 地址。  运维平台和 RESTFul API 部署(可选)  解压缩 elasticjob-console-${version}.tar.gz 并执行 bin\start.sh。 打开浏览器访问 http://localhost:8899/ 即可访问控制台。8899 为默认端口号，可通过启动脚本输入 -p 自定义端口号。 访问 RESTFul API 方法同控制台。 elasticjob-console-${version}.tar.gz 可通过 mvn install 编译获取。  </description>
+      <description>应用部署  启动 ElasticJob 指定注册中心的 ZooKeeper。 运行包含 ElasticJob 和业务代码的 jar 文件。不限于 jar 或 war 的启动方式。 当作业服务器配置多网卡时，可通过设置系统变量 elasticjob.preferred.network.interface 指定网卡地址或 elasticjob.preferred.network.ip 指定IP。 ElasticJob 默认获取网卡列表中第一个非回环可用 IPV4 地址。 如果需要直接指定作业服务器 IP，请参考下文的“作业服务器 IP 和作业实例标签”。  作业服务器 IP 和作业实例标签 ElasticJob 通过以下系统属性或环境变量确定作业服务器的 IP 地址和作业实例的标签：
+   系统属性 环境变量 描述     elasticjob.preferred.network.interface 无 作业服务器配置多网卡时，指定使用的网卡   elasticjob.preferred.network.ip 无 作业服务器配置多网卡时，指定使用的 IP，支持 IP 前缀或正则表达式   elasticjob.instance.ip ELASTICJOB_INSTANCE_IP 直接指定作业服务器 IP，必须是 IPv4 地址，不要求是本机网卡上的地址。设置后优先于上面两个系统属性。取值不合法时作业启动失败   elasticjob.instance.labels ELASTICJOB_INSTANCE_LABELS 作业实例标签，多个标签以逗号分隔，忽略标签两端的空白和空标签。自定义的作业分片策略可通过 JobInstance#getLabels() 获取    elasticjob.</description>
     </item>
     
     <item>
@@ -119,7 +122,7 @@ public class MyDistributeOnceJobListener extends AbstractDistributeOnceElasticJo
       
       <guid>https://shardingsphere.apache.org/elasticjob/current/cn/user-manual/configuration/registry-center/etcd/</guid>
       <description>etcd 是一个分布式键值存储系统，ElasticJob 支持使用 etcd3 作为注册中心。
-Maven 依赖 &amp;lt;dependency&amp;gt; &amp;lt;groupId&amp;gt;org.apache.shardingsphere.elasticjob&amp;lt;/groupId&amp;gt; &amp;lt;artifactId&amp;gt;elasticjob-registry-center-etcd&amp;lt;/artifactId&amp;gt; &amp;lt;version&amp;gt;${elasticjob.version}&amp;lt;/version&amp;gt; &amp;lt;/dependency&amp;gt; 配置项 可配置属性    属性名 类型 缺省值 描述     serverLists String  连接 etcd 服务器的列表   namespace String  etcd 的命名空间   connectionTimeoutMilliseconds long 5000 连接超时毫秒数   username String  认证用户名   password String  认证密码   ssl boolean false 是否使用 HTTPS   authority String  HTTP/2 的 authority 头    核心配置项说明 serverLists:</description>
+Maven 依赖 &amp;lt;dependency&amp;gt; &amp;lt;groupId&amp;gt;org.apache.shardingsphere.elasticjob&amp;lt;/groupId&amp;gt; &amp;lt;artifactId&amp;gt;elasticjob-registry-center-etcd&amp;lt;/artifactId&amp;gt; &amp;lt;version&amp;gt;${elasticjob.version}&amp;lt;/version&amp;gt; &amp;lt;/dependency&amp;gt; 配置项 可配置属性    属性名 类型 缺省值 描述     serverLists String  连接 etcd 服务器的列表   namespace String  etcd 的命名空间   connectionTimeoutMilliseconds long 5000 连接超时毫秒数   sessionTimeoutMilliseconds long 30000 会话超时毫秒数，详见下文   username String  认证用户名   password String  认证密码   ssl boolean false 是否使用 HTTPS   authority String  HTTP/2 的 authority 头    核心配置项说明 serverLists:</description>
     </item>
     
     <item>
@@ -154,7 +157,7 @@ JobConfiguration jobConfig = JobAnnotationBuilder.</description>
       <pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate>
       
       <guid>https://shardingsphere.apache.org/elasticjob/current/cn/user-manual/usage/job-listener/java-api/</guid>
-      <description>常规监听器 public class JobMain { public static void main(String[] args) { new ScheduleJobBootstrap(createRegistryCenter(), createJobConfiguration()).schedule(); } private static CoordinatorRegistryCenter createRegistryCenter() { CoordinatorRegistryCenter regCenter = new ZookeeperRegistryCenter(new ZookeeperConfiguration(&amp;#34;zk_host:2181&amp;#34;, &amp;#34;elastic-job-demo&amp;#34;)); regCenter.init(); return regCenter; } private static JobConfiguration createJobConfiguration() { JobConfiguration jobConfiguration = JobConfiguration.newBuilder(&amp;#34;test&amp;#34;, 2) .jobListenerTypes(&amp;#34;simpleListener&amp;#34;, &amp;#34;distributeListener&amp;#34;).build(); } } 分布式监听器 public class JobMain { public static void main(String[] args) { new ScheduleJobBootstrap(createRegistryCenter(), createJobConfiguration()).schedule(); } private static CoordinatorRegistryCenter createRegistryCenter() { CoordinatorRegistryCenter regCenter = new ZookeeperRegistryCenter(new ZookeeperConfiguration(&amp;#34;zk_host:2181&amp;#34;, &amp;#34;elastic-job-demo&amp;#34;)); regCenter.</description>
+      <description>常规监听器 public class JobMain { public static void main(String[] args) { new ScheduleJobBootstrap(createRegistryCenter(), new MyJob(), createJobConfiguration()).schedule(); } private static CoordinatorRegistryCenter createRegistryCenter() { CoordinatorRegistryCenter regCenter = new ZookeeperRegistryCenter(new ZookeeperConfiguration(&amp;#34;zk_host:2181&amp;#34;, &amp;#34;elastic-job-demo&amp;#34;)); regCenter.init(); return regCenter; } private static JobConfiguration createJobConfiguration() { return JobConfiguration.newBuilder(&amp;#34;test&amp;#34;, 2).cron(&amp;#34;0/5 * * * * ?&amp;#34;).jobListenerTypes(&amp;#34;simpleJobListener&amp;#34;).build(); } } 分布式监听器 public class JobMain { public static void main(String[] args) { new ScheduleJobBootstrap(createRegistryCenter(), new MyJob(), createJobConfiguration()).schedule(); } private static CoordinatorRegistryCenter createRegistryCenter() { CoordinatorRegistryCenter regCenter = new ZookeeperRegistryCenter(new ZookeeperConfiguration(&amp;#34;zk_host:2181&amp;#34;, &amp;#34;elastic-job-demo&amp;#34;)); regCenter.</description>
     </item>
     
     <item>
@@ -165,7 +168,10 @@ JobConfiguration jobConfig = JobAnnotationBuilder.</description>
       <guid>https://shardingsphere.apache.org/elasticjob/current/cn/user-manual/usage/tracing/spring-boot-starter/</guid>
       <description>ElasticJob 的 Spring Boot Starter 集成了 TracingConfiguration 自动配置， 开发者只需注册一个 DataSource 到 Spring 容器中并在配置文件指定事件追踪数据源类型， Starter 就会自动创建一个 TracingConfiguration 实例并注册到 Spring 容器中。
 引入 Maven 依赖 引入 spring-boot-starter-jdbc 注册数据源或自行创建一个 DataSource Bean。
-&amp;lt;dependency&amp;gt; &amp;lt;groupId&amp;gt;org.springframework.boot&amp;lt;/groupId&amp;gt; &amp;lt;artifactId&amp;gt;spring-boot-starter-jdbc&amp;lt;/artifactId&amp;gt; &amp;lt;version&amp;gt;${springboot.version}&amp;lt;/version&amp;gt; &amp;lt;/dependency&amp;gt; 配置 spring: datasource: url: jdbc:h2:mem:job_event_storage driver-class-name: org.h2.Driver username: sa password: elasticjob: tracing: type: RDB 作业启动 指定事件追踪数据源类型为 RDB，TracingConfiguration 会自动注册到容器中，如果与 elasticjob-spring-boot-starter 配合使用， 开发者无需进行其他额外的操作，作业启动器会自动使用创建的 TracingConfiguration。</description>
+&amp;lt;dependency&amp;gt; &amp;lt;groupId&amp;gt;org.springframework.boot&amp;lt;/groupId&amp;gt; &amp;lt;artifactId&amp;gt;spring-boot-starter-jdbc&amp;lt;/artifactId&amp;gt; &amp;lt;version&amp;gt;${springboot.version}&amp;lt;/version&amp;gt; &amp;lt;/dependency&amp;gt; 配置 spring: datasource: url: jdbc:h2:mem:job_event_storage driver-class-name: org.h2.Driver username: sa password: elasticjob: tracing: type: RDB 作业启动 指定事件追踪数据源类型为 RDB，TracingConfiguration 会自动注册到容器中，如果与 elasticjob-spring-boot-starter 配合使用， 开发者无需进行其他额外的操作，作业启动器会自动使用创建的 TracingConfiguration。
+指定需要追踪的作业 默认情况下，elasticjob.jobs 中配置的所有作业都会记录事件追踪。 如果只想追踪部分作业，或者不想让执行很频繁的作业写入事件追踪表，可以配置以下任意一个属性。 属性值为作业名称，即 elasticjob.jobs 下的 key。
+ includeJobNames：只有列出的作业记录事件追踪。 excludeJobNames：除列出的作业外，其他作业都记录事件追踪。  两者只能配置一个，同时配置时 Starter 在创建作业启动器时会抛出异常。
+YAML</description>
     </item>
     
     <item>
@@ -396,8 +402,9 @@ Maven 依赖 &amp;lt;dependency&amp;gt; &amp;lt;groupId&amp;gt;org.apache.shardi
       <pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate>
       
       <guid>https://shardingsphere.apache.org/elasticjob/current/cn/user-manual/usage/tracing/table-structure/</guid>
-      <description>事件追踪的 event_trace_rdb_url 属性对应库自动创建 JOB_EXECUTION_LOG 和 JOB_STATUS_TRACE_LOG 两张表以及若干索引。
-JOB_EXECUTION_LOG 字段含义    字段名称 字段类型 是否必填 描述     id VARCHAR(40) 是 主键   job_name VARCHAR(100) 是 作业名称   task_id VARCHAR(1000) 是 任务名称,每次作业运行生成新任务   hostname VARCHAR(255) 是 主机名称   ip VARCHAR(50) 是 主机IP   sharding_item INT 是 分片项   execution_source VARCHAR(20) 是 作业执行来源。可选值为NORMAL_TRIGGER, MISFIRE, FAILOVER   failure_cause VARCHAR(2000) 否 执行失败原因   is_success BIT 是 是否执行成功   start_time TIMESTAMP 是 作业开始执行时间   complete_time TIMESTAMP 否 作业结束执行时间    JOB_EXECUTION_LOG 记录每次作业的执行历史。 分为两个步骤：</description>
+      <description>使用关系型数据库（RDB）事件追踪时，ElasticJob 会在事件追踪数据源对应的库中自动创建 JOB_EXECUTION_LOG 和 JOB_STATUS_TRACE_LOG 两张表，并在 JOB_STATUS_TRACE_LOG 的 task_id 和 state 字段上创建索引 TASK_ID_STATE_INDEX。 表和索引只在表不存在时创建，已有的表不会被修改。
+下表中的字段长度与各数据库的建表语句一致，字段类型名称因数据库而略有差异，例如 Oracle 的整数字段为 NUMBER，PostgreSQL 和 GaussDB 的 is_success 为 BOOLEAN，SQLServer 的时间字段为 DATETIME。 各数据库的建表语句见 elasticjob-tracing-rdb 中的 META-INF/sql/{数据库类型}.properties。 在 MySQL 中，两张表以自增列 auto_id 作为主键。
+JOB_EXECUTION_LOG 字段含义    字段名称 字段类型 是否必填 描述     id VARCHAR(40) 是 主键   job_name VARCHAR(100) 是 作业名称   task_id VARCHAR(255) 是 任务名称，格式见下文   hostname VARCHAR(255) 是 主机名称   ip VARCHAR(50) 是 主机IP   sharding_item INT 是 分片项   execution_source VARCHAR(20) 是 作业执行来源。可选值为NORMAL_TRIGGER, MISFIRE, FAILOVER   failure_cause VARCHAR(4000) 否 执行失败原因，超过 4000 个字符的部分会被截断   is_success INT 是 是否执行成功   start_time TIMESTAMP 否 作业开始执行时间   complete_time TIMESTAMP 否 作业结束执行时间    JOB_EXECUTION_LOG 记录作业每次执行时每个分片项的执行历史。 分为两个步骤：</description>
     </item>
     
     <item>
@@ -450,7 +457,7 @@ cd web yarn install yarn start 步骤二:配置casdoor并得到所需的数据
       <pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate>
       
       <guid>https://shardingsphere.apache.org/elasticjob/current/cn/dev-manual/roadmap/</guid>
-      <description>Unified Job Config API  Core Config Type Config Root Config   Job Types  Simple Dataflow Script Http（3.0.0-beta 提供）   Event Trace  Event Publisher Database Event Listener Other Event Listener   Unified Schedule API Unified Resource API Distributed Features  High Availability Elastic scale in/out Failover Misfire Idempotency Reconcile   Registry Center  ZooKeeper Other Registry Center Supported   Lifecycle Management  Add/Remove Pause/Resume Disable/Enable Shutdown Restful API Web Console   Job Dependency  Listener DAG   Spring Integrate  Namespace Bean Injection Spring Boot Starter（3.</description>
+      <description>Unified Job Config API  Core Config Type Config Root Config   Job Types  Simple Dataflow Script Http（3.0.0-beta 提供）   Event Trace  Event Publisher Database Event Listener Other Event Listener   Unified Schedule API Unified Resource API Distributed Features  High Availability Elastic scale in/out Failover Misfire Idempotency Reconcile   Registry Center  ZooKeeper etcd Nacos In-memory   Lifecycle Management  Add/Remove Pause/Resume Disable/Enable Shutdown Restful API Web Console   Job Dependency  Listener DAG   Spring Integrate  Namespace Bean Injection Spring Boot Starter（3.</description>
     </item>
     
     <item>

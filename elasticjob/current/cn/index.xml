@@ -168,10 +168,8 @@ JobConfiguration jobConfig = JobAnnotationBuilder.</description>
       <guid>https://shardingsphere.apache.org/elasticjob/current/cn/user-manual/usage/tracing/spring-boot-starter/</guid>
       <description>ElasticJob 的 Spring Boot Starter 集成了 TracingConfiguration 自动配置， 开发者只需注册一个 DataSource 到 Spring 容器中并在配置文件指定事件追踪数据源类型， Starter 就会自动创建一个 TracingConfiguration 实例并注册到 Spring 容器中。
 引入 Maven 依赖 引入 spring-boot-starter-jdbc 注册数据源或自行创建一个 DataSource Bean。
-&amp;lt;dependency&amp;gt; &amp;lt;groupId&amp;gt;org.springframework.boot&amp;lt;/groupId&amp;gt; &amp;lt;artifactId&amp;gt;spring-boot-starter-jdbc&amp;lt;/artifactId&amp;gt; &amp;lt;version&amp;gt;${springboot.version}&amp;lt;/version&amp;gt; &amp;lt;/dependency&amp;gt; 配置 spring: datasource: url: jdbc:h2:mem:job_event_storage driver-class-name: org.h2.Driver username: sa password: elasticjob: tracing: type: RDB 作业启动 指定事件追踪数据源类型为 RDB，TracingConfiguration 会自动注册到容器中，如果与 elasticjob-spring-boot-starter 配合使用， 开发者无需进行其他额外的操作，作业启动器会自动使用创建的 TracingConfiguration。
-指定需要追踪的作业 默认情况下，elasticjob.jobs 中配置的所有作业都会记录事件追踪。 如果只想追踪部分作业，或者不想让执行很频繁的作业写入事件追踪表，可以配置以下任意一个属性。 属性值为作业名称，即 elasticjob.jobs 下的 key。
- includeJobNames：只有列出的作业记录事件追踪。 excludeJobNames：除列出的作业外，其他作业都记录事件追踪。  两者只能配置一个，同时配置时 Starter 在创建作业启动器时会抛出异常。
-YAML</description>
+&amp;lt;dependency&amp;gt; &amp;lt;groupId&amp;gt;org.springframework.boot&amp;lt;/groupId&amp;gt; &amp;lt;artifactId&amp;gt;spring-boot-starter-jdbc&amp;lt;/artifactId&amp;gt; &amp;lt;version&amp;gt;${springboot.version}&amp;lt;/version&amp;gt; &amp;lt;/dependency&amp;gt; 配置 spring: datasource: url: jdbc:h2:mem:job_event_storage driver-class-name: org.h2.Driver username: sa password: elasticjob: tracing: type: RDB 注解作业 使用 @ElasticJobConfiguration 声明并由 @ElasticJobScan 注册的作业，与 elasticjob.jobs 中配置的作业一样会记录事件追踪。 includeJobNames 和 excludeJobNames 匹配的是注解中的 jobName。 如果注解已经通过 extraConfigurations 指定了事件追踪配置，Starter 会保留它，不会再添加容器中的 TracingConfiguration。
+事件追踪配置会作为作业配置的一部分保存到注册中心。 注解的 overwrite 为 false（默认值）且注册中心中已有该作业的配置时，作业会继续使用注册中心中保存的配置， 此时开启事件追踪，或修改 includeJobNames、excludeJobNames，都不会对该作业生效， 需要将 overwrite 设为 true 并启动一次作业。</description>
     </item>
     
     <item>
@@ -186,7 +184,8 @@ YAML</description>
 执行导出命令 导出命令完全参照 ZooKeeper 的四字命令理念。
 导出至标准输出
 echo &amp;#34;dump@jobName&amp;#34; | nc &amp;lt;任意一台作业服务器IP&amp;gt; 9888 导出至文件
-echo &amp;#34;dump@jobName&amp;#34; | nc &amp;lt;任意一台作业服务器IP&amp;gt; 9888 &amp;gt; job_debug.txt </description>
+echo &amp;#34;dump@jobName&amp;#34; | nc &amp;lt;任意一台作业服务器IP&amp;gt; 9888 &amp;gt; job_debug.txt 导出内容 导出内容的每一行对应作业在注册中心中的一个节点，格式为 路径 | 值，其中值是直接从注册中心读取的。
+如果通过注册中心缓存读取的值与直接读取的值不一致，则该行的格式为 路径 | 值 | 路径 | 缓存值，这可能表示缓存与注册中心尚未同步。</description>
     </item>
     
     <item>
@@ -452,12 +451,13 @@ cd web yarn install yarn start 步骤二:配置casdoor并得到所需的数据
     </item>
     
     <item>
-      <title>线路规划</title>
-      <link>https://shardingsphere.apache.org/elasticjob/current/cn/dev-manual/roadmap/</link>
+      <title>注册中心</title>
+      <link>https://shardingsphere.apache.org/elasticjob/current/cn/dev-manual/registry-center/</link>
       <pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate>
       
-      <guid>https://shardingsphere.apache.org/elasticjob/current/cn/dev-manual/roadmap/</guid>
-      <description>Unified Job Config API  Core Config Type Config Root Config   Job Types  Simple Dataflow Script Http（3.0.0-beta 提供）   Event Trace  Event Publisher Database Event Listener Other Event Listener   Unified Schedule API Unified Resource API Distributed Features  High Availability Elastic scale in/out Failover Misfire Idempotency Reconcile   Registry Center  ZooKeeper etcd Nacos In-memory   Lifecycle Management  Add/Remove Pause/Resume Disable/Enable Shutdown Restful API Web Console   Job Dependency  Listener DAG   Spring Integrate  Namespace Bean Injection Spring Boot Starter（3.</description>
+      <guid>https://shardingsphere.apache.org/elasticjob/current/cn/dev-manual/registry-center/</guid>
+      <description>注册中心，用于注册和协调作业分布式行为的组件。
+   SPI 名称 详细说明     RegistryCenterCreator 注册中心创建器，用于根据连接字符串创建注册中心   IgnoredExceptionProvider 处理异常时可忽略的注册中心异常       已知实现类 详细说明     ZookeeperRegistryCenterCreator 创建 ZooKeeper 注册中心   EtcdRegistryCenterCreator 创建 etcd 注册中心   NacosRegistryCenterCreator 创建 Nacos 注册中心   MemoryRegistryCenterCreator 创建内存注册中心   ZookeeperCuratorIgnoredExceptionProvider 忽略 ZooKeeper 的异常，例如 NoNodeException   EtcdIgnoredExceptionProvider 忽略 etcd 的异常   NacosIgnoredExceptionProvider 忽略 Nacos 的异常    自定义注册中心 自定义注册中心需要实现 elasticjob-registry-center-api 模块中的 CoordinatorRegistryCenter 接口。 注册中心实现只需要依赖这一个 ElasticJob 模块，不需要依赖 ZooKeeper 或 Curator，接口中也不会暴露具体注册中心的客户端或缓存对象。</description>
     </item>
     
     <item>
@@ -498,6 +498,15 @@ ElasticJob 提供了对作业的弹性伸缩、分布式治理等功能的同时
 作业接口 ElasticJob 的作业可划分为基于 class 类型和基于 type 类型两种。
 Class 类型的作业由开发者直接使用，需要由开发者实现该作业接口实现业务逻辑。典型代表：Simple 类型、Dataflow 类型。 Type 类型的作业只需提供类型名称即可，开发者无需实现该作业接口，而是通过外置配置的方式使用。典型代表：Script 类型、HTTP 类型。
 执行器接口 用于执行用户定义的作业接口，通过 Java 的 SPI 机制织入 ElasticJob生态。</description>
+    </item>
+    
+    <item>
+      <title>线路规划</title>
+      <link>https://shardingsphere.apache.org/elasticjob/current/cn/dev-manual/roadmap/</link>
+      <pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate>
+      
+      <guid>https://shardingsphere.apache.org/elasticjob/current/cn/dev-manual/roadmap/</guid>
+      <description>Unified Job Config API  Core Config Type Config Root Config   Job Types  Simple Dataflow Script Http（3.0.0-beta 提供）   Event Trace  Event Publisher Database Event Listener Other Event Listener   Unified Schedule API Unified Resource API Distributed Features  High Availability Elastic scale in/out Failover Misfire Idempotency Reconcile   Registry Center  ZooKeeper etcd Nacos In-memory   Lifecycle Management  Add/Remove Pause/Resume Disable/Enable Shutdown Restful API Web Console   Job Dependency  Listener DAG   Spring Integrate  Namespace Bean Injection Spring Boot Starter（3.</description>
     </item>
     
   </channel>

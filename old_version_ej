@@ -1,36 +1,74 @@
-commit c22e3e0eed95fbd873c5c213a292aee4ba8deaac
+commit e7b6e0f7a2b387b884645890413cf2abe482add1
 Author: Hengqian Ling <linghengqian@outlook.com>
-Date:   Fri Dec 11 14:07:07 2026 +0800
+Date:   Sat Dec 12 11:41:56 2026 +0800
 
-    Check the etcd session lease so that a revoked lease does not shut the job down (#2614)
+    Fix lost and repeated executions of jobs with shutdownAfterLastFire (#2616)
     
-    * Check the etcd session lease so that a revoked lease does not shut the job down
+    * Fix lost and repeated executions of jobs with shutdownAfterLastFire
     
-    * Stop the session before simulating a crash in the etcd integration test
+    Follow-up of #2602. With shutdownAfterLastFire enabled:
+    
+    - A failover taken over during the last fire could be dropped, and an execution
+      still running when the last fire time was missed was interrupted. The job is
+      now shut down once the instance has no execution of it queued or running, and
+      assigning a failover item excludes the shutdown.
+    - A job whose CRON expression was changed during the last fire was shut down
+      all the same.
+    - An instance which fired later, for example because its clock was behind,
+      could execute the sharding items of an instance which had already left. An
+      instance which has executed the last fire now sets a finished flag, and its
+      removal does not trigger resharding.
+    - An explicit false was written to the registry center, which earlier versions
+      cannot read.
+    
+    * Fix the checkstyle findings of the last fire E2E tests
+    
+    Also keep the new members of JobScheduleController and JobConfigurationPOJO
+    away from the lines which fixedRateMillis (#2598) changes.
+    
+    * Ignore the finished flag of a job which is being removed
+    
+    * Do not require the parent of the failover items to be checked in a test
+    
+    * Release the resources of a job once when it is shut down after its last fire
+    
+    * Reshard when the CRON expression changes after a finished instance has left
+    
+    * Document that statically sharded jobs do not reshard
 
-diff --git a/docs/content/user-manual/configuration/registry-center/etcd.cn.md b/docs/content/user-manual/configuration/registry-center/etcd.cn.md
-index c046e918a..e17891b1c 100644
---- a/docs/content/user-manual/configuration/registry-center/etcd.cn.md
-+++ b/docs/content/user-manual/configuration/registry-center/etcd.cn.md
-@@ -61,6 +61,8 @@ HTTP/2 的 authority 头，用于某些特殊的网络环境配置。
+diff --git a/docs/content/user-manual/configuration/_index.cn.md b/docs/content/user-manual/configuration/_index.cn.md
+index 1242ab694..3d4ad7da8 100644
+--- a/docs/content/user-manual/configuration/_index.cn.md
++++ b/docs/content/user-manual/configuration/_index.cn.md
+@@ -161,10 +161,12 @@ ElasticJob 支持多种注册中心类型，详细配置请参见[注册中心
  
- - `init()` 会申请会话租约；如果在 `connectionTimeoutMilliseconds` 内无法连接 etcd，则初始化失败。
- - 会话租约在后台持续续约。短于会话超时时间的中断不会影响临时节点。
-+- 会话还会每秒向 etcd 查询一次自己的租约，因此在 etcd 可连接时被撤销的租约，大约一秒内就会被发现，处理方式与下文的租约过期相同。
-+- 短于会话超时时间的中断，作业不会感知到。会话超时时间接近 etcd 的最小值（约 2 秒）时，会话容易受到短暂抖动的影响。
- - `close()` 会撤销会话租约，临时节点会立即消失，而不是等到会话超时。
- - 如果进程崩溃，etcd 会在会话超时时间之后删除该会话的临时节点。
- - 如果注册中心与 etcd 的连接中断超过会话超时时间，会话租约会过期，etcd 会删除该会话的临时节点。
-diff --git a/docs/content/user-manual/configuration/registry-center/etcd.en.md b/docs/content/user-manual/configuration/registry-center/etcd.en.md
-index 61269b8ba..c523642e1 100644
---- a/docs/content/user-manual/configuration/registry-center/etcd.en.md
-+++ b/docs/content/user-manual/configuration/registry-center/etcd.en.md
-@@ -62,6 +62,8 @@ HTTP/2 authority header, used for some special network environment configuration
+ 存在最后一次触发时间的 CRON 表达式（例如指定了年份的 `0 0 6-23 24 10 ? 2099`），在该时间之后不会再触发。
+ 默认情况下，此后作业仍保留在实例中，并继续占用调度线程、线程池和注册中心缓存等资源。
+-如果设置为 `true`，CRON 表达式不再有触发时间后，即最后一次触发执行完成后，或最后一次触发被错过后（例如作业暂停期间越过了该次触发），将关闭本实例上的该作业，效果等同于调用作业启动器的 `shutdown` 方法。默认值为 `false`。
++如果设置为 `true`，CRON 表达式不再有触发时间后，即最后一次触发执行完成后，或最后一次触发被错过后（例如作业暂停期间越过了该次触发），将关闭本实例上的该作业，效果等同于调用作业启动器的 `shutdown` 方法。
++关闭前，实例会先完成本作业正在运行和排队中的执行，包括通过失效转移接管的分片项。如果在最后一次触发执行期间把 CRON 表达式改为仍有触发时间的表达式，作业将继续运行。默认值为 `false`。
  
- - `init()` grants the session lease, and fails if etcd cannot be reached within `connectionTimeoutMilliseconds`.
- - The session lease is renewed in the background. An interruption shorter than the session timeout does not affect the ephemeral nodes.
-+- The session also asks etcd about its lease every second, so a lease which is revoked while etcd is reachable is found within about a second, and handled like an expired one described below.
-+- A job does not notice an interruption which is shorter than the session timeout. A session timeout close to the minimum of etcd, about 2 seconds, makes the session sensitive to short hiccups.
- - `close()` revokes the session lease, so the ephemeral nodes disappear immediately instead of after the session timeout.
- - If the process dies, etcd removes the ephemeral nodes of the session after the session timeout.
- - If the registry center cannot reach etcd for longer than the session timeout, the session lease expires and etcd removes the ephemeral nodes of the session.
+ - 仅关闭本实例上的作业，注册中心中的作业配置和其他数据均保留；如需删除，请使用 `JobConfigurationAPI` 的 `removeJobConfiguration`。其他实例各自在自己的最后一次触发后关闭。
+ - 已关闭的作业不能再被触发，包括手动触发和失效转移。特别是，其他实例都已关闭后，失效转移无法接管在最后一次触发期间崩溃的实例的分片项。如需再次运行，请重新启动作业。
++- 执行过最后一次触发的实例下线时不会触发重新分片，因此尚未执行最后一次触发的实例（例如时钟偏慢的实例）不会接手它的分片项；但在此之前如果有别的实例上线或下线引发了重新分片，这些分片项仍会分配给在线实例。修改 CRON 表达式后会重新分片。启用 `staticSharding` 的作业在这两种情况下都不会重新分片。
+ - 该配置在 CRON 表达式不再有触发时间时读取，因此作业运行期间在注册中心中修改该配置同样有效。
+ - 一次性作业和没有 CRON 表达式的作业会忽略该配置。如果作业启动时 CRON 表达式就没有任何触发时间，作业将启动失败，与该配置无关。
+ 
+diff --git a/docs/content/user-manual/configuration/_index.en.md b/docs/content/user-manual/configuration/_index.en.md
+index acbd5dc40..b9f8ee786 100644
+--- a/docs/content/user-manual/configuration/_index.en.md
++++ b/docs/content/user-manual/configuration/_index.en.md
+@@ -160,10 +160,12 @@ The maximum time in milliseconds that the sharding and leader election wait loop
+ 
+ A CRON expression that has a last fire time, for example one that specifies the year such as `0 0 6-23 24 10 ? 2099`, never fires again after that time.
+ By default, the job stays alive on the instance after that, together with its scheduler threads, thread pool and registry center cache.
+-If the value is `true`, the job is shut down on the local instance once its CRON expression has no more fire times, that is, once the last fire has completed or has been missed (for example, because the job was paused over it), just as `shutdown` of the job bootstrap does. Defaults to `false`.
++If the value is `true`, the job is shut down on the local instance once its CRON expression has no more fire times, that is, once the last fire has completed or has been missed (for example, because the job was paused over it), just as `shutdown` of the job bootstrap does.
++Before that, the instance completes the executions of the job which it is running or has queued, including the sharding items it has taken over by failover. If the CRON expression is changed during the last fire to one with fire times left, the job keeps running. Defaults to `false`.
+ 
+ - Only the job on the local instance is shut down. The job configuration and the other data in the registry center are kept; use `removeJobConfiguration` of `JobConfigurationAPI` to delete them. Each of the other instances shuts down its own job after its own last fire.
+ - A job that has been shut down can no longer be triggered, neither manually nor by failover. In particular, failover cannot recover the sharding items of an instance that crashed during the last fire once the other instances have shut down. To run the job again, start it again.
++- An instance which has executed the last fire leaves without resharding, so that instances which have not executed it yet, for example because their clocks are behind, do not take over its sharding items. If another instance joins or leaves before they fire, the resharding assigns these sharding items to the online instances all the same. Changing the CRON expression reshards. Jobs with `staticSharding` are not resharded in either case.
+ - The value is read when the CRON expression has no more fire times, so a change made in the registry center while the job is running is also honored.
+ - It is ignored by one-off jobs and by jobs without a CRON expression. If the CRON expression has no fire time at all when the job starts, the job fails to start regardless of this value.
+ 

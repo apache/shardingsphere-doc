@@ -247,7 +247,7 @@ import javax.security.auth.login.AppConfigurationEntry; import javax.security.au
       
       <guid>https://shardingsphere.apache.org/elasticjob/current/cn/user-manual/configuration/registry-center/nacos/</guid>
       <description>Nacos 是一个动态服务发现、配置和服务管理平台，ElasticJob 支持使用 Nacos 3.x 作为注册中心。
-每个 ElasticJob 键（如 /my-job/config）对应一条 Nacos 配置，ElasticJob 的 namespace 映射为 Nacos 配置的 group。 由于 Nacos dataId 只允许字母、数字和 _-.:，每个路径段会用 Base64URL 编码后以 . 连接。
+每个作业的所有节点保存在一条 Nacos 配置中，dataId 为 elasticjob.job. 加上 Base64URL 编码的作业名，另有一条 elasticjob.jobs 记录作业名。 Nacos 限制单条配置的大小（maxContent），因此一个作业的所有节点总大小受此限制。 ElasticJob 的 namespace 映射为 Nacos 配置的 group。 节点变化以 CAS 方式发布整条配置，同一作业的多个操作可以一次完成。 每次变化都会重写这条配置，因此 Nacos 的配置历史会随作业执行增长，执行间隔很短的作业建议关闭 monitorExecution。
  需要 com.alibaba.nacos:nacos-client:3.2.4（下面的构件会自动引入）。
  Maven 依赖 &amp;lt;dependency&amp;gt; &amp;lt;groupId&amp;gt;org.apache.shardingsphere.elasticjob&amp;lt;/groupId&amp;gt; &amp;lt;artifactId&amp;gt;elasticjob-registry-center-nacos&amp;lt;/artifactId&amp;gt; &amp;lt;version&amp;gt;${elasticjob.version}&amp;lt;/version&amp;gt; &amp;lt;/dependency&amp;gt; 配置项 可配置属性    属性名 类型 缺省值 描述     serverLists String  Nacos 服务器地址列表   namespace String  ElasticJob 命名空间，映射为 Nacos 配置 group   tenant String  Nacos 租户（命名空间 ID），为空表示 public   username String  认证用户名   password String  认证密码   timeoutMs long 3000 配置操作超时毫秒数    核心配置项说明 serverLists:</description>
     </item>
@@ -273,7 +273,9 @@ Spring Framework 兼容性 命名空间模块以 Spring Framework 5.3 编译，�
       
       <guid>https://shardingsphere.apache.org/elasticjob/current/cn/user-manual/operation/execution-monitor/</guid>
       <description>通过监听 ElasticJob 的 ZooKeeper 注册中心的几个关键节点即可完成作业运行状态监控功能。
-监听作业服务器存活 监听 job_name\instances\job_instance_id 节点是否存在。该节点为临时节点，如果作业服务器下线，该节点将删除。</description>
+监听作业服务器存活 监听 job_name\instances\job_instance_id 节点是否存在。该节点为临时节点，如果作业服务器下线，该节点将删除。
+监听分片项运行状态 监听 job_name\sharding\item\running 节点是否存在。该节点在分片项开始执行时创建，在分片项执行完成后删除。
+ 注册中心连接重连时，仍在执行的分片项的 running 节点会被保留，仅清理已不在执行的分片项的节点。 作业关闭时，仍在执行的分片项的 running 节点会一直保留，待该分片项返回后再删除。  </description>
     </item>
     
     <item>
@@ -291,12 +293,15 @@ Bean 默认是单例的，如果该作业实现会在同一个进程内被创建
     </item>
     
     <item>
-      <title>使用 Spring 命名空间</title>
-      <link>https://shardingsphere.apache.org/elasticjob/current/cn/user-manual/usage/job-listener/spring-namespace/</link>
+      <title>使用 Spring Boot Starter</title>
+      <link>https://shardingsphere.apache.org/elasticjob/current/cn/user-manual/usage/job-listener/spring-boot-starter/</link>
       <pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate>
       
-      <guid>https://shardingsphere.apache.org/elasticjob/current/cn/user-manual/usage/job-listener/spring-namespace/</guid>
-      <description>监听器配置 &amp;lt;?xml version=&amp;#34;1.0&amp;#34; encoding=&amp;#34;UTF-8&amp;#34;?&amp;gt; &amp;lt;beans xmlns=&amp;#34;http://www.springframework.org/schema/beans&amp;#34; xmlns:xsi=&amp;#34;http://www.w3.org/2001/XMLSchema-instance&amp;#34; xmlns:elasticjob=&amp;#34;http://shardingsphere.apache.org/schema/elasticjob&amp;#34; xsi:schemaLocation=&amp;#34;http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd http://shardingsphere.apache.org/schema/elasticjob http://shardingsphere.apache.org/schema/elasticjob/elasticjob.xsd &amp;#34;&amp;gt; &amp;lt;!--配置作业注册中心 --&amp;gt; &amp;lt;elasticjob:zookeeper id=&amp;#34;regCenter&amp;#34; server-lists=&amp;#34;yourhost:2181&amp;#34; namespace=&amp;#34;my-job&amp;#34; base-sleep-time-milliseconds=&amp;#34;1000&amp;#34; max-sleep-time-milliseconds=&amp;#34;3000&amp;#34; max-retries=&amp;#34;3&amp;#34; /&amp;gt; &amp;lt;!-- 配置作业 Bean --&amp;gt; &amp;lt;bean id=&amp;#34;myJob&amp;#34; class=&amp;#34;xxx.MyJob&amp;#34; /&amp;gt; &amp;lt;elasticjob:job id=&amp;#34;${myJob.id}&amp;#34; job-ref=&amp;#34;myJob&amp;#34; registry-center-ref=&amp;#34;regCenter&amp;#34; sharding-total-count=&amp;#34;3&amp;#34; cron=&amp;#34;0/1 * * * * ?&amp;#34; job-listener-types=&amp;#34;simpleJobListener,distributeOnceJobListener&amp;#34;&amp;gt; &amp;lt;/elasticjob:job&amp;gt; &amp;lt;/beans&amp;gt; 作业启动 将配置 Spring 命名空间的 xml 通过 Spring 启动，作业将自动加载。</description>
+      <guid>https://shardingsphere.apache.org/elasticjob/current/cn/user-manual/usage/job-listener/spring-boot-starter/</guid>
+      <description>作业监听器可以是 Spring 容器中的 Bean，这样监听器的依赖由 Spring 注入，也无需通过 SPI 注册。
+以下内容以 Spring Boot 3 作为演示，同样适用于 Spring Boot 2.7 和 4.0， 参见 Spring Boot 兼容性。
+监听器 Bean 实现 ElasticJobListener 并将其声明为 Bean。 getType() 的返回值就是作业监听器类型，无需与 Bean 的名称一致。
+@Component public class MyJobListener implements ElasticJobListener { @Autowired private MyService myService; @Override public void beforeJobExecuted(final ShardingContexts shardingContexts) { myService.prepare(shardingContexts.getJobName()); } @Override public void afterJobExecuted(final ShardingContexts shardingContexts) { myService.clean(shardingContexts.getJobName()); } @Override public String getType() { return &amp;#34;myJobListener&amp;#34;; } } 监听器 Bean 不会自动挂到作业上，需要在使用它的每个作业的 jobListenerTypes 中配置其类型：</description>
     </item>
     
     <item>
@@ -372,6 +377,16 @@ Maven 依赖 &amp;lt;dependency&amp;gt; &amp;lt;groupId&amp;gt;org.apache.shardi
       <guid>https://shardingsphere.apache.org/elasticjob/current/cn/user-manual/usage/job-api/spring-namespace/</guid>
       <description>ElasticJob 提供自定义的 Spring 命名空间，可以与 Spring 容器配合使用。 开发者能够便捷的在作业中通过依赖注入使用 Spring 容器管理的数据源等对象，并使用占位符从属性文件中取值。
 作业配置 &amp;lt;?xml version=&amp;#34;1.0&amp;#34; encoding=&amp;#34;UTF-8&amp;#34;?&amp;gt; &amp;lt;beans xmlns=&amp;#34;http://www.springframework.org/schema/beans&amp;#34; xmlns:xsi=&amp;#34;http://www.w3.org/2001/XMLSchema-instance&amp;#34; xmlns:elasticjob=&amp;#34;http://shardingsphere.apache.org/schema/elasticjob&amp;#34; xsi:schemaLocation=&amp;#34;http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd http://shardingsphere.apache.org/schema/elasticjob http://shardingsphere.apache.org/schema/elasticjob/elasticjob.xsd &amp;#34;&amp;gt; &amp;lt;!--配置作业注册中心 --&amp;gt; &amp;lt;elasticjob:zookeeper id=&amp;#34;regCenter&amp;#34; server-lists=&amp;#34;yourhost:2181&amp;#34; namespace=&amp;#34;my-job&amp;#34; base-sleep-time-milliseconds=&amp;#34;1000&amp;#34; max-sleep-time-milliseconds=&amp;#34;3000&amp;#34; max-retries=&amp;#34;3&amp;#34; /&amp;gt; &amp;lt;!-- 配置作业 Bean --&amp;gt; &amp;lt;bean id=&amp;#34;myJob&amp;#34; class=&amp;#34;xxx.MyJob&amp;#34;&amp;gt; &amp;lt;property name=&amp;#34;fooService&amp;#34; ref=&amp;#34;xxx.FooService&amp;#34; /&amp;gt; &amp;lt;/bean&amp;gt; &amp;lt;!-- 配置基于 class 的作业调度 --&amp;gt; &amp;lt;elasticjob:job id=&amp;#34;${myJob.id}&amp;#34; job-ref=&amp;#34;myJob&amp;#34; registry-center-ref=&amp;#34;regCenter&amp;#34; sharding-total-count=&amp;#34;${myJob.shardingTotalCount}&amp;#34; cron=&amp;#34;${myJob.cron}&amp;#34; /&amp;gt; &amp;lt;!-- 配置基于 type 的作业调度 --&amp;gt; &amp;lt;elasticjob:job id=&amp;#34;${myScriptJob.id}&amp;#34; job-type=&amp;#34;SCRIPT&amp;#34; registry-center-ref=&amp;#34;regCenter&amp;#34; sharding-total-count=&amp;#34;${myScriptJob.shardingTotalCount}&amp;#34; cron=&amp;#34;${myScriptJob.cron}&amp;#34;&amp;gt; &amp;lt;props&amp;gt; &amp;lt;prop key=&amp;#34;script.command.line&amp;#34;&amp;gt;${myScriptJob.scriptCommandLine}&amp;lt;/prop&amp;gt; &amp;lt;/props&amp;gt; &amp;lt;/elasticjob:job&amp;gt; &amp;lt;/beans&amp;gt; 使用注解扫描配置作业 也可以用 @ElasticJobConfiguration 声明作业配置，再用 &amp;lt;elasticjob:job-scanner /&amp;gt; 按包扫描。 base-package 支持单个包或逗号分隔的多个包。cron 非空时创建 ScheduleJobBootstrap 并自动调度， cron 为空时创建 OneOffJobBootstrap 需要手动触发。</description>
+    </item>
+    
+    <item>
+      <title>使用 Spring 命名空间</title>
+      <link>https://shardingsphere.apache.org/elasticjob/current/cn/user-manual/usage/job-listener/spring-namespace/</link>
+      <pubDate>Mon, 01 Jan 0001 00:00:00 +0000</pubDate>
+      
+      <guid>https://shardingsphere.apache.org/elasticjob/current/cn/user-manual/usage/job-listener/spring-namespace/</guid>
+      <description>监听器配置 &amp;lt;?xml version=&amp;#34;1.0&amp;#34; encoding=&amp;#34;UTF-8&amp;#34;?&amp;gt; &amp;lt;beans xmlns=&amp;#34;http://www.springframework.org/schema/beans&amp;#34; xmlns:xsi=&amp;#34;http://www.w3.org/2001/XMLSchema-instance&amp;#34; xmlns:elasticjob=&amp;#34;http://shardingsphere.apache.org/schema/elasticjob&amp;#34; xsi:schemaLocation=&amp;#34;http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd http://shardingsphere.apache.org/schema/elasticjob http://shardingsphere.apache.org/schema/elasticjob/elasticjob.xsd &amp;#34;&amp;gt; &amp;lt;!--配置作业注册中心 --&amp;gt; &amp;lt;elasticjob:zookeeper id=&amp;#34;regCenter&amp;#34; server-lists=&amp;#34;yourhost:2181&amp;#34; namespace=&amp;#34;my-job&amp;#34; base-sleep-time-milliseconds=&amp;#34;1000&amp;#34; max-sleep-time-milliseconds=&amp;#34;3000&amp;#34; max-retries=&amp;#34;3&amp;#34; /&amp;gt; &amp;lt;!-- 配置作业 Bean --&amp;gt; &amp;lt;bean id=&amp;#34;myJob&amp;#34; class=&amp;#34;xxx.MyJob&amp;#34; /&amp;gt; &amp;lt;elasticjob:job id=&amp;#34;${myJob.id}&amp;#34; job-ref=&amp;#34;myJob&amp;#34; registry-center-ref=&amp;#34;regCenter&amp;#34; sharding-total-count=&amp;#34;3&amp;#34; cron=&amp;#34;0/1 * * * * ?&amp;#34; job-listener-types=&amp;#34;simpleJobListener,distributeOnceJobListener&amp;#34;&amp;gt; &amp;lt;/elasticjob:job&amp;gt; &amp;lt;/beans&amp;gt; 监听器 Bean 监听器可以是 Spring 容器中的 Bean，这样监听器的依赖由 Spring 注入，也无需通过 SPI 注册。 定义 Bean，并将它的类型（即 getType() 的返回值，而不是 Bean 的 id）配置到 job-listener-types。 类型两侧的空格会被忽略。
+&amp;lt;!-- 监听器 Bean，例如实现 ElasticJobListener 并通过构造器接收依赖的类 --&amp;gt; &amp;lt;bean id=&amp;#34;myListener&amp;#34; class=&amp;#34;xxx.</description>
     </item>
     
     <item>

@@ -1,30 +1,90 @@
-commit 791853cc5b84aeaa490ed555da19bcd010df7822
-Author: conellimo <conellimo@gmail.com>
-Date:   Sun Dec 13 10:22:33 2026 +0300
+commit 0a00c35f70153c34198393558700c307c301f1c1
+Author: Hengqian Ling <linghengqian@outlook.com>
+Date:   Mon Dec 14 14:30:36 2026 +0800
 
-    Add since to the dev-manual registry center page (#2631)
+    Keep the running nodes of sharding items which are still executing (#2642)
+    
+    * Keep the running nodes of sharding items which are still executing
+    
+    A sharding item which is still executing keeps its running node, which other instances take into account, in two situations which removed it before.
+    
+    When the connection to the registry center is restored, the job removed the running nodes of all its local sharding items, even while they were executing. It now does so only when the job is not running on this instance.
+    
+    When the job is shut down while sharding items are still executing, the executor registered the completion of all of them with the thread interrupted, and kept their running nodes only because the registry center ignored the calls of an interrupted thread. Now the executor reports the completion of the sharding items which have finished, and keeps the running nodes of the others, whichever registry center is used. The registry center is called without the interrupted flag, which is restored afterwards. The job stays running until the sharding items which have not finished return, and the status of the execution is an error for them.
+    
+    A job which is shut down by the other instances, without shutdown() of the scheduler, is not removed from the job registry, so its running state is reset there.
+    
+    * Add the release notes of #2642
+    
+    * Wait for the sharding items to start and finish before shutting the job down in the tests
+    
+    The tests assumed that the first sharding item had finished when the job was shut down, but it may still be returning, which keeps its running node by design. Wait until the executor has no other thread than the blocked one processing sharding items, after all of them have started.
+    
+    * Release the running node of a sharding item once it returns after the job is shut down
+    
+    A sharding item which is still executing when the job is shut down keeps its running node, so that the others do not run it at the same time. It is released once the sharding item returns on this instance, if the node still belongs to this job instance, which the others do not run while it exists. A sharding item which is cancelled by the shutdown before it started is abandoned, so it never runs, and releases its node at once. Only the sharding items which have returned are reported as completed, so a cancelled item which is still executing keeps its node. The sharding items are created inside the try block, so that the completion is still reported if creating them fails. The test which expected the completion of a stuck sharding item to be registered now expects that nothing is registered, as the item keeps its node.
+    
+    * Abandon sharding items which have not started when the job stops waiting for them
+    
+    A sharding item which has not started when the job stops waiting for it is abandoned, so that it never runs, and its running node is released at once. Before, such an item was treated as still executing: its running node was kept, although the pool may then drop the item without running it, so the other instances skipped the item for as long as the registry session lived.
+    
+    The state is decided under the lock of the execution. An item which is about to start either starts first, and then keeps its running node until it returns, or it is abandoned, and never runs.
+    
+    The tests cover a queued sharding item which is interrupted without a timeout, and sharding items which are never submitted to a pool that has been shut down, with and without a timeout.
+    
+    * Keep the running nodes of queued sharding items for failover, and do not start misfired ones after shutdown
+    
+    A sharding item which has not started when the job stops waiting for it is still abandoned, so that it never runs on this instance. Without failover, its running node is released at once, as nobody takes such an item over. With failover, the node is kept, so that the failover of another instance takes the sharding item over, as it does for the running nodes of an instance which is gone. Master keeps these nodes on ZooKeeper and etcd, where the removal made by an interrupted thread is ignored, and its comment says they are left to be failed over by others.
+    
+    Once the job has been shut down, misfired executions are not started again on this instance. They are left to the next run of the job.
+    
+    A task which the pool rejects, because the pool was shut down after it had been checked, is handled as if the check had failed. The sharding items which are not submitted are not reported as completed, so the running nodes of the items which are still executing are not removed by that.
+    
+    The tests cover a queued sharding item of a job with failover, which keeps its node, against ZooKeeper and with the executor, a pool which rejects the tasks, and a misfired execution after the shutdown has been prepared.
+    
+    * Remove the running nodes of queued sharding items for a job with failover as master does
+    
+    A job with failover no longer releases the running nodes of the sharding items which have not started when the job stops waiting for them. Their nodes are removed the way master removes the nodes of an interrupted job: with the interrupted flag set. ZooKeeper and etcd ignore that removal, so the nodes stay for the failover of another instance to take the sharding items over, as they do on master. Registry centers which do not ignore the removal remove the nodes, as on master. A job without failover still releases the nodes at once.
+    
+    Keeping the nodes on every registry center made the job skip the items for good, on the registry centers which remove them on master, when failover was disabled or the job was created again in the same JVM before another instance took the items over.
+    
+    The registry calls which report the finished sharding items are unchanged. The shutdown and misfire changes of the same pull request stay as they are.
+    
+    The tests check that the removal of the queued nodes of a job with failover is made with the interrupted flag set, that ZooKeeper keeps those nodes, and that the nodes of a job without failover are released.
+    
+    The interrupted flag is cleared again after the removal only when it was set before it, so that an interrupt which arrives meanwhile is not swallowed.
+    
+    * Reset the running flag and rotate the next instance when sharding items are kept
+    
+    * Keep the job running while a kept sharding item executes and skip rotation on interrupted threads
 
-diff --git a/docs/content/dev-manual/registry-center.cn.md b/docs/content/dev-manual/registry-center.cn.md
-index f5b90874a..e01951fd3 100644
---- a/docs/content/dev-manual/registry-center.cn.md
-+++ b/docs/content/dev-manual/registry-center.cn.md
-@@ -1,6 +1,7 @@
- +++
- pre = "<b>5.5. </b>"
- title = "注册中心"
-+since = "3.0.6"
- weight = 5
- +++
+diff --git a/docs/content/user-manual/operation/execution-monitor.cn.md b/docs/content/user-manual/operation/execution-monitor.cn.md
+index ef4947b5c..9f85552ca 100644
+--- a/docs/content/user-manual/operation/execution-monitor.cn.md
++++ b/docs/content/user-manual/operation/execution-monitor.cn.md
+@@ -9,3 +9,10 @@ chapter = true
+ ## 监听作业服务器存活
  
-diff --git a/docs/content/dev-manual/registry-center.en.md b/docs/content/dev-manual/registry-center.en.md
-index aa69a3746..867fa39b3 100644
---- a/docs/content/dev-manual/registry-center.en.md
-+++ b/docs/content/dev-manual/registry-center.en.md
-@@ -1,6 +1,7 @@
- +++
- pre = "<b>5.5. </b>"
- title = "Registry Center"
-+since = "3.0.6"
- weight = 5
- +++
+ 监听 job_name\instances\job_instance_id 节点是否存在。该节点为临时节点，如果作业服务器下线，该节点将删除。
++
++## 监听分片项运行状态
++
++监听 job_name\sharding\item\running 节点是否存在。该节点在分片项开始执行时创建，在分片项执行完成后删除。
++
++- 注册中心连接重连时，仍在执行的分片项的 running 节点会被保留，仅清理已不在执行的分片项的节点。
++- 作业关闭时，仍在执行的分片项的 running 节点会一直保留，待该分片项返回后再删除。
+diff --git a/docs/content/user-manual/operation/execution-monitor.en.md b/docs/content/user-manual/operation/execution-monitor.en.md
+index 7a3a7e25b..c2b4505d9 100644
+--- a/docs/content/user-manual/operation/execution-monitor.en.md
++++ b/docs/content/user-manual/operation/execution-monitor.en.md
+@@ -9,3 +9,10 @@ By monitoring several key nodes in the zookeeper registry of ElasticJob, the job
+ ## Monitoring job server alive
  
+ Listen for the existence of node job_name\instances\job_instance_id. This node is a temporary node. If the job server is offline, the node will be deleted.
++
++## Monitoring sharding items running
++
++Listen for the existence of node job_name\sharding\item\running. This node is created when a sharding item starts executing and is removed when the item completes.
++
++- When the registry connection is restored, running nodes of the sharding items which are still executing are kept; only the nodes of items which are no longer executing are cleared.
++- When the job is shut down, the running node of a sharding item which is still executing is kept until the item returns, and is removed after that.

@@ -1,574 +1,573 @@
-commit 347bdbd6406ae285f3a859ef30bebceef97d5b5e
+commit acef939b4443534c1f496ead068f515aea65c58b
 Author: Hengqian Ling <linghengqian@outlook.com>
-Date:   Thu Dec 17 09:12:12 2026 +0800
+Date:   Thu Dec 24 01:41:46 2026 +0800
 
-    Add fixedRateMillis to trigger a job at a fixed rate (#2598)
+    Add job dependencies with dependsOn and dependencyMode (#2658)
     
-    * Add fixedRateMillis to the job configuration
+    * Add job dependencies with dependsOn and dependencyMode
     
-    Add a fixed rate in milliseconds as an alternative to the CRON expression,
-    so that intervals such as 90 seconds or 500 milliseconds can be configured.
+    A job can depend on other jobs with dependsOn. A dependent job does not run on a
+    schedule: each sharding item runs for the rounds its upstream jobs have
+    completed. dependencyMode chooses how a round is judged: JOB, the default, waits
+    until every sharding item of every upstream job has completed a round, and ITEM
+    waits for the sharding item with the same index only, which needs the same
+    sharding total count.
     
-    JobConfiguration.Builder#build rejects a negative fixedRateMillis and a job
-    which sets both cron and fixedRateMillis. 0 means it is not set, and
-    JobConfiguration#isSchedule tells a job with a CRON expression or a fixed
-    rate from a one-off job. The annotation gets the same attribute.
+    The completed rounds and the consumed rounds are kept in the registry center. A
+    successful execution of an upstream sharding item records its round and notifies
+    each registered downstream job, which then runs its ready sharding items. A failed
+    execution consumes nothing, so it runs again when the upstream jobs complete their
+    next round. A dependent job cannot set cron or fixedRateMillis, and a
+    configuration whose dependencies form a cycle is rejected before it is stored.
     
-    The configuration in the registry center stores fixedRateMillis as a nullable
-    Long, which is omitted from YAML when it is not set. So the configuration of
-    the jobs without a fixed rate is still readable for the clients which do not
-    know the new field.
+    The annotation, the job configuration and its YAML, the Spring Boot Starter,
+    the Spring Namespace and the lifecycle API accept the options. The GraalVM
+    reachability metadata lists the new accessors, and the documentation and the
+    release notes describe them.
     
-    * Trigger jobs at a fixed rate with a Quartz SimpleTrigger
+    * Mock the dependency listener manager in the listener manager test
     
-    JobScheduleController creates a CronTrigger for a job with cron and a
-    SimpleTrigger for a job with fixedRateMillis. The first fire time of the
-    SimpleTrigger is the next integer multiple of the fixed rate since the epoch,
-    so that all job instances fire at the same moments. A missed fire time is
-    skipped and the next one is in the future. Firing immediately after a miss
-    would make a job slower than the fixed rate run back to back, because the
-    misfire threshold is only 1 millisecond.
+    The listener manager starts the dependency listener manager too, which registers a data listener on the registry center. The test builds the listener manager without a registry center, so it mocks the dependency listener manager like the other listener managers, and verifies that it is started.
     
-    rescheduleJob(JobConfiguration) replaces the two rescheduleJob overloads. It
-    compares the current trigger with the one defined by the job configuration
-    (type, CRON expression and time zone, fixed rate) instead of casting the
-    trigger, and only replaces it if they are different. This fixes:
+    * Keep the job dependencies consistent when upstream and downstream jobs change
     
-    - ClassCastException when a job changes between cron, fixed rate and one-off
-    - a changed time zone does not take effect, only the CRON expression was compared
-    - a job whose trigger was removed by Quartz, for example the CRON expression
-      has no more fire time, was never scheduled again when its configuration
-      changed. It is scheduled again only if it has been scheduled by
-      scheduleJob, so a one-off job is not turned into a scheduled job
+    An upstream job which is removed and set up again starts its completed rounds
+    from zero. A dependent job now treats a completed round below its consumed round
+    as a new round, instead of waiting for the old round to be passed. The
+    dependent job registers with its upstream jobs again when they are set up, and
+    when its dependsOn changes, so that they notify it.
     
-    ScheduleJobBootstrap requires cron or fixedRateMillis, and OneOffJobBootstrap
-    requires neither of them, including the constructor which reads the annotation.
+    A removed dependent job is no longer written to, so no root node of it is
+    created again, and its marker is removed from the upstream job. Removing a job
+    through lifecycle unregisters it from its upstream jobs.
     
-    * Support fixedRateMillis in Spring Boot, Spring namespace and job scanner
+    A misfired execution of a dependent job checks its sharding items for
+    readiness again, so a round consumed by another instance is not completed twice.
+    A failover sharding item which is not ready has completed its round, so its
+    failover is released, and the job runs its other sharding items.
     
-    Spring Boot Starter: add the fixed-rate-millis property. A job with a fixed
-    rate is registered as a ScheduleJobBootstrap, and a job with neither cron nor
-    fixed rate still needs a jobBootstrapBeanName as a one-off job.
+    Whether a job has downstream jobs is kept by its listener, so a job without
+    downstream jobs does not read the registry center when a sharding item succeeds.
+    Writes of completed rounds and triggers are retried, and a failure is logged as
+    an error. Dependencies are validated where the configuration is stored, and an
+    item-mode downstream job is checked against the job's sharding total count.
     
-    Spring namespace: add the fixed-rate-millis attribute with the default 0 in the
-    XSD. The attribute may be a placeholder which is resolved after parsing, so a
-    value which is not a number is regarded as set, in the same way as a placeholder
-    of cron.
+    * Keep the upstream jobs registered and the rounds consistent
     
-    Job scanner: a job whose annotation has fixedRateMillis is registered as a
-    ScheduleJobBootstrap with the init method schedule.
+    A dependent job registers with its upstream jobs again every minute, as a watch of an
+    upstream job is not in effect on every registry center: ZooKeeper ignores a watch on a
+    path which the instance has not cached.
     
-    * Expose fixedRateMillis in the lifecycle API
+    An upstream job which is set up again starts its completed rounds from zero, so writing
+    its marker resets the consumed rounds of the dependent job. A sharding item writes its
+    consumed round only while the consumed round is unchanged since it became ready, so a
+    reset is not overwritten by a sharding item which was running.
     
-    Add fixedRateMillis to JobBriefInfo, so that a console can show the fixed rate
-    of a job without cron. JobConfigurationAPI is based on JobConfigurationPOJO,
-    which already carries the new field.
+    A failed notification of one downstream job no longer stops the other downstream jobs
+    from being notified. Lifecycle rejects an invalid error handler type before it reads the
+    registry center.
     
-    updateJobConfiguration writes the YAML to the registry center without going
-    through JobConfiguration.Builder, so it rejects a negative fixedRateMillis and a
-    job which sets both cron and fixedRateMillis itself. Otherwise the instances
-    could no longer load the configuration of the job.
+    Adds tests for an upstream job set up again with the same number of rounds, a consumed
+    round changed while the sharding item runs, and an upstream job set up after the
+    dependent job.
     
-    * Document fixed rate scheduling
+    * Renew the generation of consumed rounds when an upstream job is set up again
     
-    Document fixedRateMillis in the job configuration tables of the Java API, Spring
-    Boot Starter and Spring namespace, and add the usage examples. The reference
-    describes that it is mutually exclusive with cron, that the trigger moments are
-    multiples of the fixed rate since the epoch, so that all job instances fire at
-    the same moments if the clocks are synchronized, that time zone does not take
-    effect, how misfire works, and the recommended settings for an interval shorter
-    than 1 second. Fixed delay is not supported.
+    An upstream job which is set up again starts its completed rounds from zero, and a
+    sharding item which was still running when that happened wrote its round over the
+    reset consumed round. The consumed round is now stored with the generation it was
+    ready under, and writing the upstream marker renews the generation. A round stored
+    under another generation counts as zero, so a sharding item which was still running
+    cannot count its round as consumed in the new generation.
     
-    It also explains that the CRON expression "30 1/3 * * * ?" triggers a job every
-    180 seconds instead of 90 seconds.
+    The periodic synchronization of the upstream jobs is cancelled when the job is torn
+    down, so the thread of its schedule is not kept after the job is shut down or removed
+    by another instance. A job which is not set up is not registered with its upstream
+    jobs, as writing the marker would create its root node.
     
-    * Add the release notes of fixedRateMillis
+    Removing a job removes its data before it unregisters from its upstream jobs, so a
+    listener of an upstream job does not register the job again while its data exists.
     
-    * Keep the schedule consistent when the job configuration changes
+    Tests cover a sharding item which is still running when its upstream job is set up
+    again, the cancellation of the periodic synchronization, and a job which is not set up
+    being registered with an upstream job.
     
-    - Removing the CRON expression and the fixed rate replaced the trigger with a
-      one-off one, which executed the job immediately on every instance. Remove the
-      trigger instead.
-    - Manual and failover triggers no longer take the identity of the schedule
-      trigger, so that they are neither mistaken for the schedule nor turned into
-      it. A schedule set while a manual execution is queued or running was dropped,
-      and a one-off job which was executing became a scheduled one.
-    - Add the job and its trigger in one step, because Quartz removes the job as
-      soon as the last manual execution completes.
-    - A CRON expression without any fire time left no longer makes the update of
-      the job configuration fail.
-    - Pausing a job without a trigger keeps a trigger added later paused.
+    * Read the generation of the consumed rounds before the upstream rounds
     
-    * Leave a zero fixedRateMillis out of the job configuration YAML
+    A round which is read after the generation is renewed is stored under the earlier
+    generation, which is ignored, so it is run again rather than skipped. Reading the
+    rounds first could store a round of the new upstream job under the earlier
+    generation, after it was already counted as consumed under the new one.
     
-    JobConfigurationAPI#updateJobConfiguration writes the POJO as it is, so an
-    explicit fixedRateMillis of 0 was written to the registry center, and earlier
-    versions, which do not know the field, could not read the configuration.
+    Registering with no upstream jobs reads nothing, so a job without upstream jobs
+    does not read the registry center when it starts. A removed job does not get its
+    consumed round written again.
     
-    * Document the upgrade and one-off job constraints of fixedRateMillis
+    The documentation states that an upstream job counts its completed rounds only
+    while it has a dependent job registered with it.
     
-    * Keep the cron trigger when the CRON expression only differs in case and document restarting without a schedule
+    * Keep the dependency state when the registry center cannot be read
     
-    * Cover resuming a job without trigger before adding a fixed rate schedule
+    A registry center which is disconnected reads a missing configuration, so the upstream
+    jobs of a dependent job were taken as none, unregistered, and never synchronized again.
+    The upstream jobs are now absent while the configuration cannot be read, and the
+    periodic synchronization keeps going until they can be read.
+    
+    The completed round of a sharding item whose write fails is counted by its next
+    completion, so the count does not lag behind it. The check of a removed job is made
+    within the try, so a failure of the check does not stop the downstream jobs from being
+    notified. Updating the configuration removes the upstream jobs it no longer depends on
+    from their downstream jobs at once, so adding them back renews the consumed rounds.
+    
+    The documentation states the rounds which run again when their consumed round cannot be
+    recorded, and that a re-setup of an upstream job means its data was removed first.
+    
+    * Synchronize the upstream jobs again while they cannot be read
+    
+    Checking that a dependent job was set up and then reading its configuration let a
+    disconnection in between fail the start of its listeners. The configuration is now read
+    once, and the upstream jobs are absent while it cannot be read. The periodic
+    synchronization is scheduled then, and after a failed synchronization, and it is
+    cancelled once the job has no upstream jobs. A failed watch of an upstream job is
+    made again by the next synchronization, and a failed notification no longer hides the
+    failure of the consumed round.
+    
+    Updating the configuration removes the job from the upstream jobs it no longer depends
+    on only once the update is stored, and a stored configuration which cannot be parsed no
+    longer blocks the update. The documentation states that a completed round which the
+    registry center fails to record is notified by the next successful run.
+    
+    * Add compare-and-set to the registry center API
+    
+    * Watch uncached paths on ZooKeeper with a cache of their own
+    
+    * Count and consume dependency rounds per upstream job
+    
+    Each successful round is counted with a conditional write, whether or not the job has downstream jobs, and a sharding item consumes the rounds of each upstream job it is ready for. Upstream jobs are watched, so a downstream job is registered with them as soon as they are set up, and a failed ready check is retried by the periodic synchronization. The downstream flag of the job registry is removed.
+    
+    * Validate dependencies again after the configuration is stored
+    
+    Two jobs which depend on each other and are stored at the same time are both checked once stored, and the configuration which forms a cycle or a sharding total count mismatch is restored or removed, so at least one of them is refused.
+    
+    * Remove a stub which the cycle check no longer reads
+    
+    * Remove the root node a dependency write creates
+    
+    The job is checked before a write into it as well as after, so that the root
+    node the write creates is removed even when the check after the write fails.
+    A job which was set up before the write keeps its root node.
+    
+    * Keep the downstream marker when its configuration cannot be read
+    
+    A failed read of the downstream configuration was taken as a removed
+    downstream job, so its marker was removed. The next registration then
+    created a new generation, which counted the consumed rounds as zero and ran
+    them again. The configuration is now read without ignoring the failure, and
+    the completion reports it, so the next completion notifies the downstream job.
+    
+    * Document that a round may run again when the registry center is disconnected
+    
+    The dependsOn section of the configuration documentation says that a round
+    may run again while the registry center connection is lost, so the job must
+    be idempotent.
+    
+    * Document that removing and setting up a job of one name is not supported
+    
+    The job start, remove and remove configuration sections say that removing a job
+    and setting up a job with the same name at the same time is not supported.
+    
+    * Run a misfired trigger of a dependent job when misfire is disabled
+    
+    A trigger which arrives while a dependent job runs is recorded as misfired, and
+    runs after the running execution completes. With misfire disabled that run was
+    skipped, so the rounds the trigger was for waited for the next upstream round.
+    A dependent job now runs its misfired trigger whatever the misfire setting.
+    
+    * Document that a dependent job keeps a trigger which arrives while it runs
+    
+    * Rewrite the dependency docs and release notes in plain language
+    
+    Rewrite the dependsOn and dependencyMode section in English and Chinese as a
+    short purpose, an example, rules, the JOB and ITEM modes and the edge cases.
+    Explain a round and a used-up round where they first appear.
+    
+    The old text said that rounds were counted only while a dependent job was
+    registered. Every successful run is counted now, so the text says so.
+    
+    Merge the two release notes entries for the dependency feature into one entry
+    in Enhancements.
+    
+    * Describe the first start and the added upstream jobs of a dependent job precisely
 
+diff --git a/docs/content/dev-manual/roadmap.cn.md b/docs/content/dev-manual/roadmap.cn.md
+index c53ce8423..7af73461c 100644
+--- a/docs/content/dev-manual/roadmap.cn.md
++++ b/docs/content/dev-manual/roadmap.cn.md
+@@ -41,7 +41,7 @@ chapter = true
+     - [x] Web Console
+ - [x] Job Dependency
+     - [x] Listener
+-    - [ ] DAG
++    - [x] DAG
+ - [x] Spring Integrate
+     - [x] Namespace
+     - [x] Bean Injection
+diff --git a/docs/content/dev-manual/roadmap.en.md b/docs/content/dev-manual/roadmap.en.md
+index 52cfa179c..8dec59f8d 100644
+--- a/docs/content/dev-manual/roadmap.en.md
++++ b/docs/content/dev-manual/roadmap.en.md
+@@ -41,7 +41,7 @@ chapter = true
+     - [x] Web Console
+ - [x] Job Dependency
+     - [x] Listener
+-    - [ ] DAG
++    - [x] DAG
+ - [x] Spring Integrate
+     - [x] Namespace
+     - [x] Bean Injection
 diff --git a/docs/content/user-manual/configuration/_index.cn.md b/docs/content/user-manual/configuration/_index.cn.md
-index 3d4ad7da8..dbc4e2161 100644
+index dbc4e2161..f93b228c7 100644
 --- a/docs/content/user-manual/configuration/_index.cn.md
 +++ b/docs/content/user-manual/configuration/_index.cn.md
-@@ -51,6 +51,7 @@ ElasticJob 支持多种注册中心类型，详细配置请参见[注册中心
- | shardingTotalCount                | int        |                | 作业分片总数               |
- | cron                              | String     |                | CRON 表达式，用于控制作业触发时间  |
- | timeZone                          | String     |                | CRON 的时区设置           |
-+| fixedRateMillis                   | long       | 0（未设置）       | 固定频率毫秒数，可替代 CRON 表达式控制作业触发时间，与 cron 互斥 |
- | shardingItemParameters            | String     |                | 个性化分片参数              |
- | jobParameter                      | String     |                | 作业自定义参数              |
- | monitorExecution                  | boolean    | true           | 监控作业运行时状态            |
-@@ -74,6 +75,25 @@ ElasticJob 支持多种注册中心类型，详细配置请参见[注册中心
+@@ -72,6 +72,8 @@ ElasticJob 支持多种注册中心类型，详细配置请参见[注册中心
+ | maxWaitMillis                     | long       | 60000          | 分片、主节点选举等协调等待循环放弃等待前的最长阻塞时间（毫秒） |
+ | shutdownAfterLastFire             | boolean    | false          | CRON 表达式最后一次触发后，是否关闭本实例上的作业 |
+ | executionTimeoutMillis            | long       | 0（不超时）        | 每个分片项的执行超时时间（毫秒），分片项超时后将被中断并上报为失败 |
++| dependsOn                         | String[]   | 空             | 上游作业名，须位于同一注册中心命名空间。作业按上游作业的完成轮次运行，而不是按调度运行 |
++| dependencyMode                    | enum       | JOB            | `JOB`（默认）等待所有上游作业的每个分片项都完成一轮。`ITEM` 只等待下标相同的分片项，且分片总数须相同 |
  
  ### 核心配置项说明
  
-+**fixedRateMillis:**
-+
-+固定频率毫秒数，可替代 `cron` 控制作业触发时间，适用于 CRON 表达式无法表达的间隔，例如 90 秒、70 秒或 500 毫秒。`0` 表示未设置。
-+
-+- `fixedRateMillis` 与 `cron` 互斥，同时设置两者的作业配置会被拒绝。两者都不设置的作业为一次性作业。
-+- 作业在自 epoch（`1970-01-01T00:00:00Z`）起的每个 `fixedRateMillis` 整数倍时刻触发。
-+  例如 `90000` 表示在 epoch 毫秒数能被 90000 整除的时刻触发。
-+- 所有作业实例都在相同的时刻触发，与实例何时启动、何时修改配置无关。因此与 `cron` 一样，需要保证各服务器的时钟同步。
-+- 触发时刻与某个时区的钟点无关，所以 `timeZone` 对其不生效。需要在每天的某个时刻触发，请使用 `cron`，例如 `0 0 2 * * ?`。
-+- 如果触发时刻到来时上一次执行仍在运行，该次触发被错过并被跳过。下一次触发为上一次执行结束后的下一个 `fixedRateMillis` 整数倍时刻。
-+  如果 `misfire` 为 `true`，被错过的触发会在这次后续执行之后补跑一次。
-+- 间隔小于 1 秒时，每次执行与注册中心的交互开销不可忽略。建议将 `monitorExecution` 和 `misfire` 设置为 `false`，并保证单次执行耗时小于间隔，否则作业会持续错过触发。
-+- 不支持固定延迟（fixed delay，即从上一次执行结束后开始计算间隔）。各作业实例的结束时间不同，会导致实例在不同的时刻触发。
-+- 运行中的作业同时删除 `cron` 与 `fixedRateMillis` 后，不再周期触发，删除时也不会执行一次，仍可手动触发。之后以 `overwrite` 为 `false` 重启的实例会读到这份配置，`ScheduleJobBootstrap#schedule` 抛出 `IllegalArgumentException`。
-+- 早期版本的 ElasticJob 无法读取设置了 `fixedRateMillis` 的作业配置。设置该项之前，请先升级该作业的全部实例，以及其他从注册中心读取该作业配置的客户端。
-+
-+注意，CRON 表达式 `30 1/3 * * * ?` 并不是每 90 秒触发一次，它在每隔 3 分钟的第 30 秒触发，即每 180 秒一次。
-+需要 90 秒的间隔请将 `fixedRateMillis` 配置为 `90000`。
-+
- **shardingItemParameters:**
+@@ -231,6 +233,52 @@ ElasticJob 支持多种注册中心类型，详细配置请参见[注册中心
  
- 分片序列号和参数用等号分隔，多个键值对用逗号分隔。
-@@ -168,7 +188,7 @@ ElasticJob 支持多种注册中心类型，详细配置请参见[注册中心
- - 已关闭的作业不能再被触发，包括手动触发和失效转移。特别是，其他实例都已关闭后，失效转移无法接管在最后一次触发期间崩溃的实例的分片项。如需再次运行，请重新启动作业。
- - 执行过最后一次触发的实例下线时不会触发重新分片，因此尚未执行最后一次触发的实例（例如时钟偏慢的实例）不会接手它的分片项；但在此之前如果有别的实例上线或下线引发了重新分片，这些分片项仍会分配给在线实例。修改 CRON 表达式后会重新分片。启用 `staticSharding` 的作业在这两种情况下都不会重新分片。
- - 该配置在 CRON 表达式不再有触发时间时读取，因此作业运行期间在注册中心中修改该配置同样有效。
--- 一次性作业和没有 CRON 表达式的作业会忽略该配置。如果作业启动时 CRON 表达式就没有任何触发时间，作业将启动失败，与该配置无关。
-+- 一次性作业和没有 CRON 表达式的作业（例如配置了 `fixedRateMillis` 的作业）会忽略该配置。如果作业启动时 CRON 表达式就没有任何触发时间，作业将启动失败，与该配置无关。
+ ## 作业监听器配置项
  
- **executionTimeoutMillis:**
++**dependsOn 与 dependencyMode：**
++
++使用 `dependsOn`，可以让作业在其他作业之后运行，而不是按调度运行。
++
++例如，`report` 必须在 `import` 之后运行。在 Java 中，这样定义两个作业：
++
++```java
++JobConfiguration importConfig = JobConfiguration.newBuilder("import", 2).cron("0 0 1 * * ?").build();
++JobConfiguration reportConfig = JobConfiguration.newBuilder("report", 2).dependsOn("import").build();
++```
++
++`import` 每天 01:00 运行，共有两个分片项。分片项成功运行一次，即完成一轮。`import` 的两个分片项都完成某一轮后，`report` 为这一轮运行。`report` 没有自己的调度时间。
++
++规则：
++
++- 配置了 `dependsOn` 的作业，不能配置 `cron` 或 `fixedRateMillis`。
++- `dependsOn` 中的作业须位于同一注册中心命名空间。
++- 分片项每成功运行一次，就计为一轮完成。即使还没有依赖作业，也会计数。
++- 依赖作业的分片项成功运行某一轮后，这一轮即为已用过。该分片项不会再为这一轮运行，注册中心连接断开的情况除外，见下文。
++- 作业违反这些规则时，ElasticJob 会在设置作业或更新作业配置时拒绝它。
++
++`dependencyMode` 决定分片项等待上游作业的哪些轮次。
++
++**JOB（默认）：** 每个分片项都要等到所有上游作业的每个分片项完成同一轮。
++
++例如，`import` 有两个分片项。分片项 0 已完成第 5 轮，分片项 1 只完成了第 4 轮。此时 `report` 不为第 5 轮运行。分片项 1 完成第 5 轮后，`report` 的两个分片项都为第 5 轮运行。
++
++**ITEM：** 每个分片项只等待各上游作业中下标相同的分片项。作业与上游作业的分片总数必须相同。
++
++例如，`import` 和 `report` 都有两个分片项。`report` 的分片项 0 在 `import` 的分片项 0 完成一轮后运行，不等待 `import` 的分片项 1。
++
++边界情况：
++
++- **手动触发。** 手动触发作业时，只运行已就绪的分片项。没有就绪的分片项时，什么也不运行，作业监听器也不会被调用。
++- **运行期间触发。** 上游作业完成一轮，会触发依赖作业。如果依赖作业仍在运行，这次触发会被保留。当前运行结束后，它会再运行一次，即使 `misfire` 为 `false`。一次运行期间的多次触发，仍只会再运行一次。
++- **运行失败。** 分片项运行失败时，这一轮不算已用过。该分片项会在下一次触发时再次运行。下一次触发，可能是上游作业完成一轮，也可能是手动触发。因此 `execute` 必须能针对同一批数据安全地再次运行。
++- **一次覆盖多轮。** 作业等待期间，上游作业完成了多轮，一次运行会覆盖所有这些轮次。
++- **环与自依赖。** 依赖自身的作业会被拒绝。依赖关系形成环的作业也会被拒绝，例如 `A` 依赖 `B`，同时 `B` 依赖 `A`。设置作业或更新其配置时，ElasticJob 会拒绝它。
++- **注册中心报错。** 注册中心无法记录完成的轮次时，ElasticJob 会在日志中记录错误，依赖作业不会收到这一轮的通知。该分片项下一次成功运行时，会同时记录这一轮，并通知依赖作业。
++- **注册中心连接断开。** 连接断开期间，轮次可能会再次运行。例如，无法记为已用过的轮次，会在下一次触发时再次运行。因此依赖作业必须保证幂等：针对同一批数据再次运行，不会产生问题。
++- **上游作业重新设置。** 删除上游作业的数据后再次设置，它的轮次计数从零开始。依赖作业看到上游作业设置完成后，会立即开始跟踪它；若错过这一变化，则在一分钟内开始跟踪。之后，依赖作业为新的轮次运行。
++- **首次启动。** 依赖作业第一次启动时，会为上游作业已完成的轮次运行一次。因此无论哪个作业先启动，都不会漏掉任何一轮。
++- **新增上游作业。** 新加入的上游作业此前已完成的轮次也会计入。等所有上游作业都有尚未用过的轮次时，依赖作业会为这些轮次运行一次。
++- **移除后再加回。** 把上游作业从 `dependsOn` 中移除后再加回，该上游作业此前的轮次会重新计入，和新增上游作业一样。
++- **依赖作业被删除。** 你删除的依赖作业，不再收到上游作业的通知。
++
+ ### 常规监听器配置项
  
+ 可配置属性：无
 diff --git a/docs/content/user-manual/configuration/_index.en.md b/docs/content/user-manual/configuration/_index.en.md
-index b9f8ee786..b089eb1e3 100644
+index b089eb1e3..8d7172898 100644
 --- a/docs/content/user-manual/configuration/_index.en.md
 +++ b/docs/content/user-manual/configuration/_index.en.md
-@@ -50,6 +50,7 @@ Include IP and port, multiple addresses are separated by commas.
- | shardingTotalCount                | int        |                | Sharding total count                                                                |
- | cron                              | String     |                | CRON expression, control the job trigger time                                       |
- | timeZone                          | String     |                | time zone of CRON                                                                   |
-+| fixedRateMillis                   | long       | 0 (not set)    | Fixed rate in milliseconds, an alternative to CRON expression, mutually exclusive with cron |
- | shardingItemParameters            | String     |                | Sharding item parameters                                                            |
- | jobParameter                      | String     |                | Job parameter                                                                       |
- | monitorExecution                  | boolean    | true           | Monitor job execution status                                                        |
-@@ -73,6 +74,28 @@ Include IP and port, multiple addresses are separated by commas.
+@@ -71,6 +71,8 @@ Include IP and port, multiple addresses are separated by commas.
+ | maxWaitMillis                     | long       | 60000          | Maximum time in milliseconds that the sharding and leader election wait loops block before giving up |
+ | shutdownAfterLastFire             | boolean    | false          | Shut down the job on the local instance after its CRON expression has fired for the last time |
+ | executionTimeoutMillis            | long       | 0 (no timeout) | Execution timeout in milliseconds of each sharding item, a sharding item still running after it is interrupted and reported as failed |
++| dependsOn                         | String[]   | empty          | Upstream jobs in the same registry center namespace. The job runs for their completed rounds instead of on a schedule |
++| dependencyMode                    | enum       | JOB            | `JOB` (default) waits for every sharding item of every upstream job to complete a round. `ITEM` waits only for the sharding item with the same index, and needs the same sharding total count |
  
  ### Core Configuration Description
  
-+**fixedRateMillis:**
-+
-+Fixed rate in milliseconds, an alternative to `cron` to control the job trigger time.
-+It covers the intervals that a CRON expression cannot express, such as 90 seconds, 70 seconds or 500 milliseconds. `0` means it is not set.
-+
-+- `fixedRateMillis` and `cron` are mutually exclusive. A job configuration which sets both of them is rejected. A job which sets neither of them is a one-off job.
-+- The job is triggered at every integer multiple of `fixedRateMillis` counted from the epoch (`1970-01-01T00:00:00Z`).
-+  For example, `90000` triggers the job at the moments when the epoch milliseconds are divisible by 90000.
-+- All job instances are triggered at the same moments, no matter when they start or when the configuration is changed.
-+  So the clocks of the servers must be synchronized, the same as for `cron`.
-+- The moments are not related to the time of day in a time zone, so `timeZone` does not take effect. Use `cron` to trigger a job at a time of day, for example `0 0 2 * * ?`.
-+- If the previous execution is still running at a trigger time, the trigger is missed and skipped. The next trigger is the next integer multiple of `fixedRateMillis` after the previous execution completes.
-+  If `misfire` is `true`, the missed triggers are made up by one extra execution after that next execution.
-+- For an interval shorter than 1 second, the registry center round-trips of each execution are a significant overhead. It is recommended to set `monitorExecution` and `misfire` to `false`,
-+  and to keep the execution time shorter than the interval. Otherwise, the job keeps missing triggers.
-+- Fixed delay, which counts the interval from the completion of the previous execution, is not supported. The completion time is different on each job instance, so the instances would be triggered at different moments.
-+- Removing both `cron` and `fixedRateMillis` of a running job stops its periodic triggering without executing it. It can still be triggered manually. An instance which restarts with `overwrite` `false` reads this configuration, and `ScheduleJobBootstrap#schedule` throws `IllegalArgumentException`.
-+- Earlier versions of ElasticJob cannot read a job configuration which sets `fixedRateMillis`. Upgrade all the instances of a job, and any other client that reads its configuration from the registry center, before setting it.
-+
-+Note that the CRON expression `30 1/3 * * * ?` does not trigger a job every 90 seconds. It triggers a job at second 30 of every third minute, which is every 180 seconds.
-+Use `fixedRateMillis` with `90000` for the interval of 90 seconds.
-+
- **shardingItemParameters:**
+@@ -233,6 +235,52 @@ Relationship with other features:
  
- The sequence numbers and parameters of the Sharding items are separated by equal sign, and multiple key-value pairs are separated by commas.
-@@ -167,7 +190,7 @@ Before that, the instance completes the executions of the job which it is runnin
- - A job that has been shut down can no longer be triggered, neither manually nor by failover. In particular, failover cannot recover the sharding items of an instance that crashed during the last fire once the other instances have shut down. To run the job again, start it again.
- - An instance which has executed the last fire leaves without resharding, so that instances which have not executed it yet, for example because their clocks are behind, do not take over its sharding items. If another instance joins or leaves before they fire, the resharding assigns these sharding items to the online instances all the same. Changing the CRON expression reshards. Jobs with `staticSharding` are not resharded in either case.
- - The value is read when the CRON expression has no more fire times, so a change made in the registry center while the job is running is also honored.
--- It is ignored by one-off jobs and by jobs without a CRON expression. If the CRON expression has no fire time at all when the job starts, the job fails to start regardless of this value.
-+- It is ignored by one-off jobs and by jobs without a CRON expression, such as the jobs with `fixedRateMillis`. If the CRON expression has no fire time at all when the job starts, the job fails to start regardless of this value.
+ ## Job Listener Configuration
  
- **executionTimeoutMillis:**
++**dependsOn and dependencyMode:**
++
++Use `dependsOn` to run a job after other jobs, instead of on a schedule.
++
++For example, `report` must run after `import`. Define both jobs in Java:
++
++```java
++JobConfiguration importConfig = JobConfiguration.newBuilder("import", 2).cron("0 0 1 * * ?").build();
++JobConfiguration reportConfig = JobConfiguration.newBuilder("report", 2).dependsOn("import").build();
++```
++
++`import` runs every day at 01:00 and has two sharding items. A sharding item completes a round when its run succeeds. When both items of `import` have completed a round, `report` runs for that round. `report` has no schedule of its own.
++
++Rules:
++
++- A job with `dependsOn` cannot set `cron` or `fixedRateMillis`.
++- The jobs in `dependsOn` must be in the same registry center namespace.
++- Each successful run of a sharding item counts as one completed round. This happens even when no job depends on it yet.
++- A round is used up when a dependent sharding item runs successfully for it. The item does not run for that round again, except as described under "Registry center connection lost" below.
++- ElasticJob rejects a job which breaks these rules when the job is set up or its configuration is updated.
++
++`dependencyMode` decides which upstream rounds a sharding item waits for.
++
++**JOB (default):** each sharding item waits until every sharding item of every upstream job has completed a round.
++
++For example, `import` has two sharding items. Item 0 has completed round 5. Item 1 has completed only round 4. `report` does not run for round 5 yet. When item 1 completes round 5, both items of `report` run for it.
++
++**ITEM:** each sharding item waits only for the sharding item with the same index in each upstream job. The job and its upstream jobs must have the same sharding total count.
++
++For example, `import` and `report` both have two sharding items. Item 0 of `report` runs when item 0 of `import` completes a round. It does not wait for item 1 of `import`.
++
++Edge cases:
++
++- **Manual trigger.** If you trigger the job by hand, only its ready sharding items run. If none is ready, nothing runs, and the job listeners are not called.
++- **Trigger while running.** An upstream job completes a round, which triggers the dependent job. If the job is still running, the trigger is kept. The job then runs once more after the current run completes, even when `misfire` is `false`. Several triggers during one run still lead to one more run.
++- **Failed run.** If a sharding item fails, its round is not used up. The item runs again at the next trigger. The next trigger comes when an upstream job completes a round, or when you trigger the job by hand. So `execute` must be safe to run again for the same data.
++- **Several rounds at once.** If the upstream jobs complete several rounds while the job waits, one run covers all of them.
++- **Cycles.** A job which depends on itself is rejected. A job whose dependencies form a loop is rejected too, for example `A` depends on `B` and `B` depends on `A`. ElasticJob rejects it when the job is set up, or when its configuration is updated.
++- **Registry center failure.** If the registry center cannot record a completed round, ElasticJob logs an error. The dependent jobs are not notified of that round. The next successful run of the same sharding item records it and notifies them.
++- **Registry center connection lost.** While the connection is lost, a round may run again. For example, a round which cannot be recorded as used up runs again at the next trigger. So a dependent job must be idempotent: running it twice for the same data must be safe.
++- **Upstream job set up again.** If you remove the data of an upstream job and set it up again, its round count starts from zero. The dependent job starts tracking it again as soon as it sees the job set up, or within one minute at the latest. It then runs for the new rounds.
++- **First start.** A dependent job which starts for the first time runs once for the rounds its upstream jobs have already completed. So it does not miss a round, whichever job starts first.
++- **Upstream job added.** The rounds that the new upstream job has already completed count too. The dependent job runs once for all of them, as soon as every upstream job has a round it has not used up yet.
++- **Upstream job removed and added again.** If you remove an upstream job from `dependsOn` and add it back, its earlier rounds count again, as for a new upstream job.
++- **Dependent job removed.** Its upstream jobs stop notifying a dependent job that you remove.
++
+ ### Common Listener Configuration
  
+ Configuration: no
 diff --git a/docs/content/user-manual/configuration/java-api.cn.md b/docs/content/user-manual/configuration/java-api.cn.md
-index bd8052c8a..599cd9415 100644
+index 599cd9415..f613e03f9 100644
 --- a/docs/content/user-manual/configuration/java-api.cn.md
 +++ b/docs/content/user-manual/configuration/java-api.cn.md
-@@ -50,6 +50,7 @@ ElasticJob 支持 `ZooKeeper`（默认）、`etcd`、`Nacos` 和内存注册中
- | shardingTotalCount                | 是     |
- | cron                              | 否     |
- | timeZone                          | 否     |
-+| fixedRateMillis                   | 否     |
- | shardingItemParameters            | 否     |
- | jobParameter                      | 否     |
- | monitorExecution                  | 否     |
+@@ -71,3 +71,5 @@ ElasticJob 支持 `ZooKeeper`（默认）、`etcd`、`Nacos` 和内存注册中
+ | maxWaitMillis                     | 否     |
+ | shutdownAfterLastFire             | 否     |
+ | executionTimeoutMillis            | 否     |
++| dependsOn                         | 否     |
++| dependencyMode                    | 否     |
 diff --git a/docs/content/user-manual/configuration/java-api.en.md b/docs/content/user-manual/configuration/java-api.en.md
-index 79e4a9232..4f20122a9 100644
+index 4f20122a9..2b8e41859 100644
 --- a/docs/content/user-manual/configuration/java-api.en.md
 +++ b/docs/content/user-manual/configuration/java-api.en.md
-@@ -51,6 +51,7 @@ Configuration:
- | shardingTotalCount                | Yes                   |
- | cron                              | No                    |
- | timeZone                          | No                    |
-+| fixedRateMillis                   | No                    |
- | shardingItemParameters            | No                    |
- | jobParameter                      | No                    |
- | monitorExecution                  | No                    |
+@@ -72,3 +72,5 @@ Configuration:
+ | maxWaitMillis                     | No                    |
+ | shutdownAfterLastFire             | No                    |
+ | executionTimeoutMillis            | No                    |
++| dependsOn                         | No                    |
++| dependencyMode                    | No                    |
 diff --git a/docs/content/user-manual/configuration/spring-boot-starter.cn.md b/docs/content/user-manual/configuration/spring-boot-starter.cn.md
-index 9c8c6f82d..fede598c9 100644
+index ae13629a5..6ffacc3a3 100644
 --- a/docs/content/user-manual/configuration/spring-boot-starter.cn.md
 +++ b/docs/content/user-manual/configuration/spring-boot-starter.cn.md
-@@ -65,6 +65,7 @@ elasticjob.reg-center.namespace=elasticjob-springboot
- | elasticJobClass / elasticJobType  | 是    |
- | cron                              | 否    |
- | timeZone                          | 否    |
-+| fixed-rate-millis                 | 否    |
- | jobBootstrapBeanName              | 否    |
- | sharding-total-count              | 是    |
- | sharding-item-parameters          | 否    |
-@@ -94,6 +95,18 @@ elasticjob.reg-center.namespace=elasticjob-springboot
- 否则为一次性调度作业，需要通过 jobBootstrapBeanName 指定 OneOffJobBootstrap Bean 的名称，
- 在触发点注入 OneOffJobBootstrap 的实例并手动调用 execute() 方法。
- 
-+配置了 fixed-rate-millis 而没有配置 cron 的作业同样会创建为 ScheduleJobBootstrap，不是一次性调度作业。
-+fixed-rate-millis 与 cron 互斥，其行为详见 [fixedRateMillis](/cn/user-manual/configuration)。
-+
-+```yaml
-+elasticjob:
-+  jobs:
-+    fixedRateJob:
-+      elasticJobClass: org.apache.shardingsphere.elasticjob.kernel.example.job.SpringBootSimpleJob
-+      fixedRateMillis: 90000
-+      shardingTotalCount: 3
-+```
-+
- **props:**
- 
- 作业的扩展属性，如数据流作业的 `streaming.process`、脚本作业的 `script.command.line`，
-diff --git a/docs/content/user-manual/configuration/spring-boot-starter.en.md b/docs/content/user-manual/configuration/spring-boot-starter.en.md
-index 72a043dfc..0438690ba 100644
---- a/docs/content/user-manual/configuration/spring-boot-starter.en.md
-+++ b/docs/content/user-manual/configuration/spring-boot-starter.en.md
-@@ -67,6 +67,7 @@ Configuration:
- | elasticJobClass / elasticJobType  | Yes      |
- | cron                              | No       |
- | timeZone                          | No       |
-+| fixed-rate-millis                 | No       |
- | jobBootstrapBeanName              | No       |
- | sharding-total-count              | Yes      |
- | sharding-item-parameters          | No       |
-@@ -97,6 +98,18 @@ The Starter will start scheduling when application is ready.
- Otherwise, the job will be created as a OneOffJobBootstrap with a name specified by "jobBootstrapBeanName".
- It requires manual injection and execution.
- 
-+A job configured with `fixed-rate-millis` instead of `cron` is also created as a ScheduleJobBootstrap, it is not a one-off job.
-+`fixed-rate-millis` and `cron` are mutually exclusive, see [fixedRateMillis](/en/user-manual/configuration) for its behavior.
-+
-+```yaml
-+elasticjob:
-+  jobs:
-+    fixedRateJob:
-+      elasticJobClass: org.apache.shardingsphere.elasticjob.kernel.example.job.SpringBootSimpleJob
-+      fixedRateMillis: 90000
-+      shardingTotalCount: 3
-+```
-+
- **props:**
- 
- Extra properties of the job, such as `streaming.process` for dataflow jobs and `script.command.line` for script jobs.
-diff --git a/docs/content/user-manual/configuration/spring-namespace.cn.md b/docs/content/user-manual/configuration/spring-namespace.cn.md
-index e60fa19b3..346606efb 100644
---- a/docs/content/user-manual/configuration/spring-namespace.cn.md
-+++ b/docs/content/user-manual/configuration/spring-namespace.cn.md
-@@ -57,6 +57,7 @@ chapter = true
- | tracing-ref                       | 否    |
- | cron                              | 是    |
- | timeZone                          | 否    |
-+| fixed-rate-millis                 | 否    |
- | sharding-total-count              | 是    |
- | sharding-item-parameters          | 否    |
- | job-parameter                     | 否    |
-@@ -79,12 +80,16 @@ chapter = true
+@@ -208,6 +208,8 @@ elasticjob.reg-center.namespace=elasticjob-springboot
+ | max-wait-millis                   | 否    |
  | shutdown-after-last-fire          | 否    |
  | execution-timeout-millis          | 否    |
++| depends-on                        | 否    |
++| dependency-mode                   | 否    |
  
-+`fixed-rate-millis` 的单位为毫秒，可替代 `cron`，缺省值为 `0`，表示未设置。
-+它与 `cron` 互斥。配置了 `fixed-rate-millis` 而没有配置 `cron` 的作业会自动调度，其行为详见 [fixedRateMillis](/cn/user-manual/configuration)。
-+
- ## 作业扫描配置
+ **elasticJobClass 与 elasticJobType 互斥，每项作业只能有一种类型**
  
- \<elasticjob:job-scanner />
- 
- 通过 `@ElasticJobConfiguration` 声明作业配置后，可用作业扫描按包自动注册定时或一次性作业。
- `cron` 非空创建 `ScheduleJobBootstrap` 并自动调度，`cron` 为空创建 `OneOffJobBootstrap` 需手动触发。
-+`fixedRateMillis` 非零时同样创建 `ScheduleJobBootstrap`。同时设置 `cron` 与 `fixedRateMillis` 的注解会被拒绝。
- 
- 可配置属性：
- 
-diff --git a/docs/content/user-manual/configuration/spring-namespace.en.md b/docs/content/user-manual/configuration/spring-namespace.en.md
-index 9f53d1b79..01643810c 100644
---- a/docs/content/user-manual/configuration/spring-namespace.en.md
-+++ b/docs/content/user-manual/configuration/spring-namespace.en.md
-@@ -58,6 +58,7 @@ Configuration:
- | tracing-ref                       | No       |
- | cron                              | Yes      |
- | timeZone                          | No       |
-+| fixed-rate-millis                 | No       |
- | sharding-total-count              | Yes      |
- | sharding-item-parameters          | No       |
- | job-parameter                     | No       |
-@@ -80,6 +81,10 @@ Configuration:
+diff --git a/docs/content/user-manual/configuration/spring-boot-starter.en.md b/docs/content/user-manual/configuration/spring-boot-starter.en.md
+index 12a157f86..f86cddd03 100644
+--- a/docs/content/user-manual/configuration/spring-boot-starter.en.md
++++ b/docs/content/user-manual/configuration/spring-boot-starter.en.md
+@@ -210,6 +210,8 @@ Configuration:
+ | max-wait-millis                   | No       |
  | shutdown-after-last-fire          | No       |
  | execution-timeout-millis          | No       |
++| depends-on                        | No       |
++| dependency-mode                   | No       |
  
-+`fixed-rate-millis` is in milliseconds, an alternative to `cron`. The default value is `0`, which means it is not set.
-+It is mutually exclusive with `cron`. A job with `fixed-rate-millis` and without `cron` is scheduled automatically,
-+see [fixedRateMillis](/en/user-manual/configuration) for its behavior.
-+
- ## Job Scanner Configuration
+ **"elasticJobClass" and "elasticJobType" are mutually exclusive.**
  
- \<elasticjob:job-scanner />
-@@ -88,6 +93,7 @@ After declaring job configuration with `@ElasticJobConfiguration`, use the job s
- schedule or one-off jobs by base package automatically.
- A non-empty `cron` creates a `ScheduleJobBootstrap` which is scheduled automatically;
- an empty `cron` creates a `OneOffJobBootstrap` which must be triggered manually.
-+A non-zero `fixedRateMillis` creates a `ScheduleJobBootstrap` as well. An annotation which sets both `cron` and `fixedRateMillis` is rejected.
+diff --git a/docs/content/user-manual/configuration/spring-namespace.cn.md b/docs/content/user-manual/configuration/spring-namespace.cn.md
+index 346606efb..5f83cbbc1 100644
+--- a/docs/content/user-manual/configuration/spring-namespace.cn.md
++++ b/docs/content/user-manual/configuration/spring-namespace.cn.md
+@@ -79,6 +79,8 @@ chapter = true
+ | max-wait-millis                   | 否    |
+ | shutdown-after-last-fire          | 否    |
+ | execution-timeout-millis          | 否    |
++| depends-on                        | 否    |
++| dependency-mode                   | 否    |
  
- Configuration:
+ `fixed-rate-millis` 的单位为毫秒，可替代 `cron`，缺省值为 `0`，表示未设置。
+ 它与 `cron` 互斥。配置了 `fixed-rate-millis` 而没有配置 `cron` 的作业会自动调度，其行为详见 [fixedRateMillis](/cn/user-manual/configuration)。
+diff --git a/docs/content/user-manual/configuration/spring-namespace.en.md b/docs/content/user-manual/configuration/spring-namespace.en.md
+index 01643810c..6f832fc06 100644
+--- a/docs/content/user-manual/configuration/spring-namespace.en.md
++++ b/docs/content/user-manual/configuration/spring-namespace.en.md
+@@ -80,6 +80,8 @@ Configuration:
+ | max-wait-millis                   | No       |
+ | shutdown-after-last-fire          | No       |
+ | execution-timeout-millis          | No       |
++| depends-on                        | No       |
++| dependency-mode                   | No       |
  
+ `fixed-rate-millis` is in milliseconds, an alternative to `cron`. The default value is `0`, which means it is not set.
+ It is mutually exclusive with `cron`. A job with `fixed-rate-millis` and without `cron` is scheduled automatically,
 diff --git a/docs/content/user-manual/usage/job-api/java-api.cn.md b/docs/content/user-manual/usage/job-api/java-api.cn.md
-index 5bb0c851c..052be6f6e 100644
+index 052be6f6e..2acdcf082 100644
 --- a/docs/content/user-manual/usage/job-api/java-api.cn.md
 +++ b/docs/content/user-manual/usage/job-api/java-api.cn.md
-@@ -42,13 +42,13 @@ new ScheduleJobBootstrap(createRegistryCenter(), new MyJob(), jobConfig).schedul
- ```
+@@ -57,7 +57,7 @@ new OneOffJobBootstrap(createRegistryCenter(), new MyOneOffJob()).execute();
+ `monitorExecution`、`failover`、`misfire`、`maxTimeDiffSeconds`、`reconcileIntervalMinutes`、
+ `jobShardingStrategyType`、`jobExecutorThreadPoolSizeProviderType`、`jobErrorHandlerType`、
+ `jobListenerTypes`、`extraConfigurations`、`description`、`props`、`disabled`、`overwrite`、
+-`label`、`staticSharding`、`maxWaitMillis`、`executionTimeoutMillis`。
++`label`、`staticSharding`、`maxWaitMillis`、`executionTimeoutMillis`、`dependsOn`、`dependencyMode`。
+ 其中 `registryCenter` 仅用于 Spring 扫描时选择注册中心 Bean，会被 `JobAnnotationBuilder` 忽略。
+ 注解属性 `shutdownAfterLastFire` 用于在 CRON 表达式最后一次触发后关闭本实例上的作业，详见[作业配置](/cn/user-manual/configuration)。
  
- 也可以省略 `JobConfiguration` 参数，让 Bootstrap 自动从注解解析。
--`cron` 为空表示一次性作业：
-+`cron` 与 `fixedRateMillis` 都未设置表示一次性作业：
+@@ -66,6 +66,8 @@ new OneOffJobBootstrap(createRegistryCenter(), new MyOneOffJob()).execute();
+ ElasticJob 调度器分为定时调度和一次性调度两种类型。
+ 每种调度器启动时均需要注册中心配置、作业对象（或作业类型）以及作业配置这 3 个参数。
+ 
++不要在删除作业的同时启动同名的作业，ElasticJob 不支持这种操作。
++
+ ### 定时调度
  
  ```java
--// 定时作业，cron 不能为空
-+// 定时作业，cron 与 fixedRateMillis 必须设置其一
- new ScheduleJobBootstrap(createRegistryCenter(), new MyJob()).schedule();
+@@ -251,6 +253,7 @@ public class JobDemo {
+ 作业运行时可以由作业自身调用 `remove()`，调用方所在的分片项不会被等待。
+ 调用时注册中心必须处于打开且可用的状态，否则 `remove()` 会抛出异常，注册中心中可能残留作业数据，作业也可能保持禁用状态；请在注册中心可用后再次调用。
+ 作业删除后，再次调用 `remove()` 不做任何事。
++不要同时删除并启动同名的作业，ElasticJob 不支持这种操作。
  
--// 一次性作业，cron 必须为空
-+// 一次性作业，cron 与 fixedRateMillis 都不能设置，否则构造方法抛出 IllegalArgumentException
- new OneOffJobBootstrap(createRegistryCenter(), new MyOneOffJob()).execute();
- ```
- 
-@@ -91,6 +91,32 @@ public class JobDemo {
- }
- ```
- 
-+### 固定频率调度
-+
-+使用 `fixedRateMillis` 代替 `cron`，可按固定的毫秒频率触发作业，适用于 CRON 表达式无法表达的间隔。
-+作业在自 epoch 起的每个固定频率整数倍时刻触发，因此所有作业实例都在相同的时刻触发。
-+`fixedRateMillis` 也是 `@ElasticJobConfiguration` 的属性。`ScheduleJobBootstrap` 要求设置 `cron` 或 `fixedRateMillis` 之一，`OneOffJobBootstrap` 要求两者都不设置。
-+错过触发（misfire）以及短间隔的建议等细节，请参见 [fixedRateMillis](/cn/user-manual/configuration)。
-+
-+```java
-+public class JobDemo {
-+    
-+    public static void main(String[] args) {
-+        // 每 90 秒触发一次作业
-+        JobConfiguration jobConfig = JobConfiguration.newBuilder("myJob", 3).fixedRateMillis(90_000L).build();
-+        new ScheduleJobBootstrap(createRegistryCenter(), new MyJob(), jobConfig).schedule();
-+        // 每 500 毫秒触发一次作业，并使用短间隔的建议配置
-+        JobConfiguration shortIntervalJobConfig = JobConfiguration.newBuilder("myShortIntervalJob", 3).fixedRateMillis(500L).monitorExecution(false).misfire(false).build();
-+        new ScheduleJobBootstrap(createRegistryCenter(), new MyShortIntervalJob(), shortIntervalJobConfig).schedule();
-+    }
-+    
-+    private static CoordinatorRegistryCenter createRegistryCenter() {
-+        // 创建注册中心
-+        ...
-+    }
-+}
-+```
-+
- ### 一次性调度
- 
- ```java
+ 关闭较慢的实例可能在作业数据被删除后又写入作业数据。极少数情况下，注册中心里会留下少量该作业的节点。
+ 可以调用[运维 API](/cn/user-manual/usage/operation-api/#删除作业设置) 的 `removeJobConfiguration` 清理它们。
 diff --git a/docs/content/user-manual/usage/job-api/java-api.en.md b/docs/content/user-manual/usage/job-api/java-api.en.md
-index 0a176f3c0..0b5de343f 100644
+index 0b5de343f..4f5ac229f 100644
 --- a/docs/content/user-manual/usage/job-api/java-api.en.md
 +++ b/docs/content/user-manual/usage/job-api/java-api.en.md
-@@ -42,13 +42,13 @@ new ScheduleJobBootstrap(createRegistryCenter(), new MyJob(), jobConfig).schedul
- ```
+@@ -57,7 +57,7 @@ Common annotation attributes map one-to-one to `JobConfiguration`:
+ `monitorExecution`, `failover`, `misfire`, `maxTimeDiffSeconds`, `reconcileIntervalMinutes`,
+ `jobShardingStrategyType`, `jobExecutorThreadPoolSizeProviderType`, `jobErrorHandlerType`,
+ `jobListenerTypes`, `extraConfigurations`, `description`, `props`, `disabled`, `overwrite`,
+-`label`, `staticSharding`, `maxWaitMillis`, `executionTimeoutMillis`.
++`label`, `staticSharding`, `maxWaitMillis`, `executionTimeoutMillis`, `dependsOn`, `dependencyMode`.
+ `registryCenter` is only used by Spring scanning to select the registry center bean and is ignored by `JobAnnotationBuilder`.
+ The attribute `shutdownAfterLastFire` shuts the job down on the local instance after its CRON expression has fired for the last time, see [Job Configuration](/en/user-manual/configuration).
  
- Or omit the `JobConfiguration` parameter and let the bootstrap resolve it from the annotation.
--An empty `cron` means a one-off job:
-+A job with neither `cron` nor `fixedRateMillis` is a one-off job:
+@@ -66,6 +66,8 @@ The attribute `shutdownAfterLastFire` shuts the job down on the local instance a
+ ElasticJob scheduler is divided into two types: timed scheduling and one-time scheduling.
+ Each scheduler needs three parameters: registry configuration, job object (or job type), and job configuration when it starts.
+ 
++Do not remove and set up a job with the same name at the same time. ElasticJob does not support this.
++
+ ### Timed scheduling
  
  ```java
--// Schedule job, cron must not be empty
-+// Schedule job, cron or fixedRateMillis must be set
- new ScheduleJobBootstrap(createRegistryCenter(), new MyJob()).schedule();
+@@ -250,6 +252,7 @@ The sharding items of the current process are always waited for.
+ A job can call `remove()` itself while it is running, the sharding item which calls it is not waited for.
+ The registry center has to be open and available. Otherwise `remove()` throws an exception, data of the job may be left, and the job may stay disabled; call the method again once the registry center is available.
+ Calling `remove()` again after the job is removed does nothing.
++Do not remove and set up a job with the same name at the same time. ElasticJob does not support this.
  
--// One-off job, cron must be empty
-+// One-off job, neither cron nor fixedRateMillis may be set, otherwise the constructor throws IllegalArgumentException
- new OneOffJobBootstrap(createRegistryCenter(), new MyOneOffJob()).execute();
- ```
- 
-@@ -91,6 +91,32 @@ public class JobDemo {
+ An instance which is slow to shut down may still write data of the job after it has been removed. In rare cases a few nodes of the job are left in the registry center.
+ Call `removeJobConfiguration` of the [Operation API](/en/user-manual/usage/operation-api/#remove-job-configuration) to clear them.
+diff --git a/docs/content/user-manual/usage/job-api/job-interface.cn.md b/docs/content/user-manual/usage/job-api/job-interface.cn.md
+index 2176c8481..bc6641d92 100644
+--- a/docs/content/user-manual/usage/job-api/job-interface.cn.md
++++ b/docs/content/user-manual/usage/job-api/job-interface.cn.md
+@@ -161,3 +161,11 @@ public class MyElasticJob implements SimpleJob {
+     }
  }
  ```
- 
-+### Fixed rate scheduling
 +
-+Use `fixedRateMillis` instead of `cron` to trigger a job at a fixed rate in milliseconds, for the intervals that a CRON expression cannot express.
-+The job is triggered at every integer multiple of the fixed rate counted from the epoch, so that all job instances are triggered at the same moments.
-+`fixedRateMillis` is also an attribute of `@ElasticJobConfiguration`. `ScheduleJobBootstrap` requires either `cron` or `fixedRateMillis`, and `OneOffJobBootstrap` requires neither of them.
-+Refer to [fixedRateMillis](/en/user-manual/configuration) for the details, such as misfire and the recommendation for short intervals.
++## 作业依赖
 +
-+```java
-+public class JobDemo {
-+    
-+    public static void main(String[] args) {
-+        // Trigger the job every 90 seconds
-+        JobConfiguration jobConfig = JobConfiguration.newBuilder("myJob", 3).fixedRateMillis(90_000L).build();
-+        new ScheduleJobBootstrap(createRegistryCenter(), new MyJob(), jobConfig).schedule();
-+        // Trigger the job every 500 milliseconds, with the recommended settings for short intervals
-+        JobConfiguration shortIntervalJobConfig = JobConfiguration.newBuilder("myShortIntervalJob", 3).fixedRateMillis(500L).monitorExecution(false).misfire(false).build();
-+        new ScheduleJobBootstrap(createRegistryCenter(), new MyShortIntervalJob(), shortIntervalJobConfig).schedule();
-+    }
-+    
-+    private static CoordinatorRegistryCenter createRegistryCenter() {
-+        // create registry center
-+        ...
-+    }
-+}
-+```
++配置了 `dependsOn` 的作业不按调度运行，而是为上游作业的轮次运行。规则详见[配置](/cn/user-manual/configuration)。
 +
- ### One-Off scheduling
- 
- ```java
++因此，`execute` 可能在上游作业开始很久之后才被调用。一次调用也可能覆盖作业等待期间上游完成的多个轮次。
++
++分片项运行失败时，这一轮不算已用过。下一次触发时，同一轮会再次运行。因此 `execute` 必须能针对同一批数据安全地再次运行。
+diff --git a/docs/content/user-manual/usage/job-api/job-interface.en.md b/docs/content/user-manual/usage/job-api/job-interface.en.md
+index d3d029e96..8995a4715 100644
+--- a/docs/content/user-manual/usage/job-api/job-interface.en.md
++++ b/docs/content/user-manual/usage/job-api/job-interface.en.md
+@@ -161,3 +161,11 @@ public class MyElasticJob implements SimpleJob {
+     }
+ }
+ ```
++
++## Job Dependency
++
++A job with `dependsOn` does not run on a schedule. It runs for the rounds of its upstream jobs. See [Configuration](/en/user-manual/configuration) for the rules.
++
++So `execute` can be called long after the upstream jobs started. One call can also cover several rounds that the upstream jobs completed while your job waited.
++
++If a sharding item fails, its round is not used up. The same round runs again at the next trigger. So `execute` must be safe to run again for the same data.
 diff --git a/docs/content/user-manual/usage/job-api/spring-boot-starter.cn.md b/docs/content/user-manual/usage/job-api/spring-boot-starter.cn.md
-index 12cb012c4..15d5e38a1 100644
+index d1ccac11e..6f71ddce3 100644
 --- a/docs/content/user-manual/usage/job-api/spring-boot-starter.cn.md
 +++ b/docs/content/user-manual/usage/job-api/spring-boot-starter.cn.md
-@@ -79,6 +79,18 @@ elasticjob.jobs.dataflowJob.props.streaming.process=true
- 不要写成 `elasticjob.jobs.dataflowJob.streaming-process=true`。
- 这不是 Starter 的配置项，会被直接忽略且不会报错，作业仍以非流式方式执行。
- 
-+如果需要按固定的毫秒频率而不是 CRON 表达式触发作业，请配置 `fixedRateMillis` 代替 `cron`。
-+两者互斥，其行为详见 [fixedRateMillis](/cn/user-manual/configuration)。
-+
-+```yaml
-+elasticjob:
-+  jobs:
-+    fixedRateJob:
-+      elasticJobClass: org.apache.shardingsphere.elasticjob.kernel.example.job.SpringBootSimpleJob
-+      fixedRateMillis: 90000
-+      shardingTotalCount: 3
-+```
-+
- ### 使用注解配置作业
- 
- 除了 `elasticjob.jobs` 配置，还可以用 `@ElasticJobConfiguration` 声明作业配置，
-@@ -115,6 +127,7 @@ public class ElasticJobConfig {
-   即使作业 Bean 已经通过普通组件扫描提前注册，扫描器也会复用它并注册对应的 Bootstrap。
- - Bootstrap Bean 名称默认为 `jobName`，且必须与被扫描的作业 Bean 名称不同。`cron` 非空时创建 `ScheduleJobBootstrap`，
-   应用启动后自动调度；`cron` 为空时创建 `OneOffJobBootstrap`，需要手动触发。
-+- `fixedRateMillis` 非零时同样创建 `ScheduleJobBootstrap`。`cron` 与 `fixedRateMillis` 互斥。
- - `registryCenter` 可选，用于指定 `CoordinatorRegistryCenter` Bean 名称。
-   为空时按类型注入容器中唯一的 `CoordinatorRegistryCenter`。
- - 作业配置在运行时从注解解析（CGLIB 代理走超类回退）。Bean 定义中仅注册 Bean 引用以保持 Spring AOT 友好，注解类型由 GraalVM 可达性元数据覆盖，原生镜像下仍可工作。
+@@ -136,7 +136,7 @@ public class ElasticJobConfig {
+ - 注解属性覆盖 `timeZone`、`jobParameter`、`monitorExecution`、`failover`、`misfire`、
+   `maxTimeDiffSeconds`、`reconcileIntervalMinutes`、`jobShardingStrategyType`、
+   `jobExecutorThreadPoolSizeProviderType`、`jobErrorHandlerType`、`jobListenerTypes`、
+-  `extraConfigurations`、`description`、`props`、`disabled`、`overwrite`、`label`、`staticSharding`、`maxWaitMillis`、`executionTimeoutMillis`。
++  `extraConfigurations`、`description`、`props`、`disabled`、`overwrite`、`label`、`staticSharding`、`maxWaitMillis`、`executionTimeoutMillis`、`dependsOn`、`dependencyMode`。
+ - 注解属性 `shutdownAfterLastFire` 用于在 CRON 表达式最后一次触发后关闭本实例上的作业，详见[作业配置](/cn/user-manual/configuration)。
+ - 容器中存在 `TracingConfiguration` Bean 时（例如将 `elasticjob.tracing.type` 设为 `RDB`），注解作业同样会记录事件追踪，
+   `elasticjob.tracing.includeJobNames` 和 `elasticjob.tracing.excludeJobNames` 匹配的是注解中的 `jobName`，
 diff --git a/docs/content/user-manual/usage/job-api/spring-boot-starter.en.md b/docs/content/user-manual/usage/job-api/spring-boot-starter.en.md
-index 65640ecf3..06a59659e 100644
+index 4dbd7870b..32881dce5 100644
 --- a/docs/content/user-manual/usage/job-api/spring-boot-starter.en.md
 +++ b/docs/content/user-manual/usage/job-api/spring-boot-starter.en.md
-@@ -80,6 +80,18 @@ elasticjob.jobs.dataflowJob.props.streaming.process=true
- Do not write it as `elasticjob.jobs.dataflowJob.streaming-process=true`.
- That key is not a property of the Starter, so it is ignored without any error and the job runs without streaming.
+@@ -137,7 +137,7 @@ Notes:
+ - Annotation attributes cover `timeZone`, `jobParameter`, `monitorExecution`, `failover`, `misfire`,
+   `maxTimeDiffSeconds`, `reconcileIntervalMinutes`, `jobShardingStrategyType`,
+   `jobExecutorThreadPoolSizeProviderType`, `jobErrorHandlerType`, `jobListenerTypes`,
+-  `extraConfigurations`, `description`, `props`, `disabled`, `overwrite`, `label`, `staticSharding`, `maxWaitMillis`, `executionTimeoutMillis`.
++  `extraConfigurations`, `description`, `props`, `disabled`, `overwrite`, `label`, `staticSharding`, `maxWaitMillis`, `executionTimeoutMillis`, `dependsOn`, `dependencyMode`.
+ - The attribute `shutdownAfterLastFire` shuts the job down on the local instance after its CRON expression has fired for the last time, see [Job Configuration](/en/user-manual/configuration).
+ - Annotation jobs record trace events too when the container has a `TracingConfiguration` bean, for example after setting `elasticjob.tracing.type` to `RDB`.
+   `elasticjob.tracing.includeJobNames` and `elasticjob.tracing.excludeJobNames` match the `jobName` of the annotation.
+diff --git a/docs/content/user-manual/usage/operation-api/_index.cn.md b/docs/content/user-manual/usage/operation-api/_index.cn.md
+index 1f69c194b..fab478dc6 100644
+--- a/docs/content/user-manual/usage/operation-api/_index.cn.md
++++ b/docs/content/user-manual/usage/operation-api/_index.cn.md
+@@ -45,6 +45,7 @@ ElasticJob 提供了 Java API，可以通过直接对注册中心进行操作的
  
-+To trigger a job at a fixed rate in milliseconds instead of a CRON expression, configure `fixedRateMillis` instead of `cron`.
-+They are mutually exclusive, see [fixedRateMillis](/en/user-manual/configuration) for its behavior.
-+
-+```yaml
-+elasticjob:
-+  jobs:
-+    fixedRateJob:
-+      elasticJobClass: org.apache.shardingsphere.elasticjob.kernel.example.job.SpringBootSimpleJob
-+      fixedRateMillis: 90000
-+      shardingTotalCount: 3
-+```
-+
- ### Configure jobs with annotation
+ 从注册中心删除该作业的全部数据，包括作业配置。作业的所有在线实例都会关闭，因为它们的作业实例被删除了。
+ 作业实例会延迟关闭，因此关闭较慢的实例可能在作业数据被删除后又写入作业数据。此时再次调用该方法即可清理。
++删除作业时，不要同时启动同名的作业，ElasticJob 不支持这种操作。
  
- As an alternative to `elasticjob.jobs` properties, declare job configuration with `@ElasticJobConfiguration`
-@@ -116,6 +128,7 @@ Notes:
-   If the job bean is already registered via ordinary component scanning, the scanner reuses it and still registers its bootstrap.
- - The bootstrap bean name defaults to the `jobName`, which must differ from the scanned job bean name. A non-empty `cron` creates a `ScheduleJobBootstrap`
-   which is scheduled automatically on startup; an empty `cron` creates a `OneOffJobBootstrap` which must be triggered manually.
-+- A non-zero `fixedRateMillis` creates a `ScheduleJobBootstrap` as well. `cron` and `fixedRateMillis` are mutually exclusive.
- - `registryCenter` optionally specifies the `CoordinatorRegistryCenter` bean name. When empty, the single
-   `CoordinatorRegistryCenter` bean in the context is injected by type.
- - Job configuration is resolved at runtime from the annotation (with superclass fallback for CGLIB proxies). Only bean references are registered so bean definitions stay Spring AOT friendly, and the annotation types are covered by GraalVM reachability metadata for native images.
-diff --git a/docs/content/user-manual/usage/job-api/spring-namespace.cn.md b/docs/content/user-manual/usage/job-api/spring-namespace.cn.md
-index b29a559f5..54dae29fe 100644
---- a/docs/content/user-manual/usage/job-api/spring-namespace.cn.md
-+++ b/docs/content/user-manual/usage/job-api/spring-namespace.cn.md
-@@ -39,11 +39,19 @@ ElasticJob 提供自定义的 Spring 命名空间，可以与 Spring 容器配
- </beans>
- ```
+ ## 操作类 API
  
-+也可以按固定的毫秒频率触发作业，请配置 `fixed-rate-millis` 代替 `cron`，两者互斥。
-+其行为详见 [fixedRateMillis](/cn/user-manual/configuration)。
-+
-+```xml
-+<elasticjob:job id="${myFixedRateJob.id}" job-ref="myJob" registry-center-ref="regCenter" sharding-total-count="${myFixedRateJob.shardingTotalCount}" fixed-rate-millis="${myFixedRateJob.fixedRateMillis}" />
-+```
-+
- ### 使用注解扫描配置作业
+diff --git a/docs/content/user-manual/usage/operation-api/_index.en.md b/docs/content/user-manual/usage/operation-api/_index.en.md
+index bc6f19a5d..d301f7b1d 100644
+--- a/docs/content/user-manual/usage/operation-api/_index.en.md
++++ b/docs/content/user-manual/usage/operation-api/_index.en.md
+@@ -45,6 +45,7 @@ Method signature: `void removeJobConfiguration(String jobName)`
  
- 也可以用 `@ElasticJobConfiguration` 声明作业配置，再用 `<elasticjob:job-scanner />` 按包扫描。
- `base-package` 支持单个包或逗号分隔的多个包。`cron` 非空时创建 `ScheduleJobBootstrap` 并自动调度，
- `cron` 为空时创建 `OneOffJobBootstrap` 需要手动触发。
-+`fixedRateMillis` 非零时同样创建 `ScheduleJobBootstrap`。
+ Removes all the data of the job from the registry center, including its configuration. Every online instance of the job shuts down, because its instance is removed.
+ The instances shut down after a delay, so an instance which is slow to shut down may write data of the job again after it has been removed. In this case call the method again to clear the data.
++Do not set up a job with the same name while you remove it. ElasticJob does not support this.
  
- ```java
- @ElasticJobConfiguration(
-diff --git a/docs/content/user-manual/usage/job-api/spring-namespace.en.md b/docs/content/user-manual/usage/job-api/spring-namespace.en.md
-index 1fccb6c4e..6c0b83013 100644
---- a/docs/content/user-manual/usage/job-api/spring-namespace.en.md
-+++ b/docs/content/user-manual/usage/job-api/spring-namespace.en.md
-@@ -39,11 +39,19 @@ Through the way of DI (Dependency Injection), developers can easily use data sou
- </beans>
- ```
+ ## Operation API
  
-+A job can also be triggered at a fixed rate in milliseconds. Configure `fixed-rate-millis` instead of `cron`, they are mutually exclusive.
-+See [fixedRateMillis](/en/user-manual/configuration) for its behavior.
-+
-+```xml
-+<elasticjob:job id="${myFixedRateJob.id}" job-ref="myJob" registry-center-ref="regCenter" sharding-total-count="${myFixedRateJob.shardingTotalCount}" fixed-rate-millis="${myFixedRateJob.fixedRateMillis}" />
-+```
-+
- ### Configure jobs with annotation scanning
- 
- As an alternative, declare job configuration with `@ElasticJobConfiguration` and scan it with `<elasticjob:job-scanner />`.
- `base-package` accepts a single package or multiple comma-separated packages. A non-empty `cron` creates a
- `ScheduleJobBootstrap` which is scheduled automatically; an empty `cron` creates a `OneOffJobBootstrap` which must be triggered manually.
-+A non-zero `fixedRateMillis` creates a `ScheduleJobBootstrap` as well.
- 
- ```java
- @ElasticJobConfiguration(

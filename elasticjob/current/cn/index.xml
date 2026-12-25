@@ -37,8 +37,8 @@ Maven 依赖 &amp;lt;dependency&amp;gt; &amp;lt;groupId&amp;gt;org.apache.shardi
       
       <guid>https://shardingsphere.apache.org/elasticjob/current/cn/dev-manual/sharding/</guid>
       <description>作业分片策略，用于将作业在分布式环境下分解成为任务使用。
-   SPI 名称 详细说明     JobShardingStrategy 作业分片策略       已知实现类 详细说明     AverageAllocationJobShardingStrategy 根据分片项平均分片   OdevitySortByNameJobShardingStrategy 根据作业名称哈希值的奇偶数决定按照作业服务器 IP 升序或是降序的方式分片   RoundRobinByNameJobShardingStrategy 根据作业名称轮询分片   SingleShardingBalanceJobShardingStrategy 根据作业名称哈希值和当前时间轮换作业实例顺序后平均分片    在自定义分片策略中识别作业实例 JobShardingStrategy#sharding 的 jobInstances 参数是所有参与分片的作业实例。 自定义分片策略可以通过 JobInstance 识别作业实例，从而将分片项分配给指定的作业实例，例如按机房或单元分片：
- JobInstance#getServerIp()：作业实例所在作业服务器的 IP 地址，是 IPv4 地址，或规范压缩写法的 IPv6 地址（例如 2001:db8::1）。可通过系统属性 elasticjob.instance.ip 或环境变量 ELASTICJOB_INSTANCE_IP 指定。 JobInstance#getLabels()：作业实例的标签，多个标签以逗号分隔，没有配置标签时为 null。可通过系统属性 elasticjob.instance.labels 或环境变量 ELASTICJOB_INSTANCE_LABELS 配置。  这些配置的详细说明请参考部署指南。标签在作业实例启动时读取，修改后需要重启作业实例才能生效。</description>
+   SPI 名称 详细说明     JobShardingStrategy 作业分片策略       已知实现类 详细说明     AverageAllocationJobShardingStrategy 根据分片项平均分片   OdevitySortByNameJobShardingStrategy 根据作业名称哈希值的奇偶数决定按照作业服务器 IP 升序或是降序的方式分片   RoundRobinByNameJobShardingStrategy 根据作业名称轮询分片   SingleShardingBalanceJobShardingStrategy 根据作业名称哈希值和当前时间轮换作业实例顺序后平均分片    在自定义分片策略中识别作业实例 JobShardingStrategy#sharding 的 jobInstances 参数是所有参与分片的作业实例。 如果作业配置了 label，其中只包含带有该标签的作业实例，因此自定义分片策略不需要再按作业的标签过滤作业实例。详见部署指南中的“让作业只在指定的作业实例上运行”。 自定义分片策略可以通过 JobInstance 识别作业实例，从而将分片项分配给指定的作业实例，例如按机房或单元分片：
+ JobInstance#getServerIp()：作业实例所在作业服务器的 IP 地址，是 IPv4 地址，或规范压缩写法的 IPv6 地址（例如 2001:db8::1）。可通过系统属性 elasticjob.instance.ip 或环境变量 ELASTICJOB_INSTANCE_IP 指定。 JobInstance#getLabels()：作业实例的标签，多个标签以逗号分隔，没有配置标签时为 null。可通过系统属性 elasticjob.instance.labels 或环境变量 ELASTICJOB_INSTANCE_LABELS 配置。 JobInstance#hasLabel(String)：作业实例是否带有该标签，标签必须与作业实例的某一个标签完全相同，忽略标签两端的空白，区分大小写。  这些配置的详细说明请参考部署指南。标签在作业实例启动时读取，修改后需要重启作业实例才能生效。</description>
     </item>
     
     <item>
@@ -403,7 +403,8 @@ Maven 依赖 &amp;lt;dependency&amp;gt; &amp;lt;groupId&amp;gt;org.apache.shardi
 问询执行 作业服务在本次任务执行结束后，会向注册中心问询待执行的失效转移分片项，如果有，则开始补偿执行。 也称为异步执行。
 适用场景 开启失效转移功能，ElasticJob 会监控作业每一分片的执行状态，并将其写入注册中心，供其他节点感知。
 在一次运行耗时较长且间隔较长的作业场景，失效转移是提升作业运行实时性的有效手段； 对于间隔较短的作业，会产生大量与注册中心的网络通信，对集群的性能产生影响。 而且间隔较短的作业并未见得关注单次作业的实时性，可以通过下次作业执行的重分片使所有的分片正确执行，因此不建议短间隔作业开启失效转移。
-另外需要注意的是，作业本身的幂等性，是保证失效转移正确性的前提。</description>
+另外需要注意的是，失效转移是至少一次的：作业实例消失时，如果它的某次执行仍在进行，这次执行的分片项可能在其他作业实例上再执行一次，两次执行可能重叠。 因此作业本身的幂等性，是保证失效转移正确性的前提。
+优雅关闭 作业实例优雅关闭时如果仍在执行分片项，只要该作业实例还存活，其他作业实例就不会接管这些分片项。 重新分片会像等待其他作业实例上正在运行的分片项一样等待它们（见配置中的 maxWaitMillis），它们结束后或等待超时后再重新分配。 如果其他作业实例被分配到其中仍在运行的分片项，该作业实例在开启 monitorExecution 时会跳过本次作业的整个执行，而不只是这些分片项，这与遇到其他仍在运行的分片项时的行为一致。 如果作业实例在它们结束之前就退出，失效转移会接管它们。 作业实例尚未开始执行的分片项照常被接管。</description>
     </item>
     
     <item>

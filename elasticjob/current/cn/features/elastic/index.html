@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
     <meta name="generator" content="Hugo 0.83.1" />
     <meta name="description" content="">
-    <meta name="buildDate" content="2026-12-24 08:17:07">
+    <meta name="buildDate" content="2026-12-25 08:17:05">
 
 
     <link rel="shortcut icon" href="https://shardingsphere.apache.org/elasticjob/images/favicon.png" type="image/x-icon" />
@@ -13,19 +13,19 @@
     <title>弹性调度 :: ElasticJob</title>
     
     
-    <link href="https://shardingsphere.apache.org/elasticjob/current/css/nucleus.css?1798071427" rel="stylesheet">
-    <link href="https://shardingsphere.apache.org/elasticjob/current/css/font-awesome.min.css?1798071427" rel="stylesheet">
-    <link href="https://shardingsphere.apache.org/elasticjob/current/css/hybrid.css?1798071427" rel="stylesheet">
-    <link href="https://shardingsphere.apache.org/elasticjob/current/css/featherlight.min.css?1798071427" rel="stylesheet">
-    <link href="https://shardingsphere.apache.org/elasticjob/current/css/perfect-scrollbar.min.css?1798071427" rel="stylesheet">
-    <link href="https://shardingsphere.apache.org/elasticjob/current/css/auto-complete.css?1798071427" rel="stylesheet">
-    <link href="https://shardingsphere.apache.org/elasticjob/current/css/theme.css?1798071427" rel="stylesheet">
-    <link href="https://shardingsphere.apache.org/elasticjob/current/css/hugo-theme.css?1798071427" rel="stylesheet">
+    <link href="https://shardingsphere.apache.org/elasticjob/current/css/nucleus.css?1798157825" rel="stylesheet">
+    <link href="https://shardingsphere.apache.org/elasticjob/current/css/font-awesome.min.css?1798157825" rel="stylesheet">
+    <link href="https://shardingsphere.apache.org/elasticjob/current/css/hybrid.css?1798157825" rel="stylesheet">
+    <link href="https://shardingsphere.apache.org/elasticjob/current/css/featherlight.min.css?1798157825" rel="stylesheet">
+    <link href="https://shardingsphere.apache.org/elasticjob/current/css/perfect-scrollbar.min.css?1798157825" rel="stylesheet">
+    <link href="https://shardingsphere.apache.org/elasticjob/current/css/auto-complete.css?1798157825" rel="stylesheet">
+    <link href="https://shardingsphere.apache.org/elasticjob/current/css/theme.css?1798157825" rel="stylesheet">
+    <link href="https://shardingsphere.apache.org/elasticjob/current/css/hugo-theme.css?1798157825" rel="stylesheet">
     
-      <link href="https://shardingsphere.apache.org/elasticjob/current/css/theme-white.css?1798071427" rel="stylesheet">
+      <link href="https://shardingsphere.apache.org/elasticjob/current/css/theme-white.css?1798157825" rel="stylesheet">
     
 
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/jquery-2.x.min.js?1798071427"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/jquery-2.x.min.js?1798157825"></script>
     
     <script>
       var _hmt = _hmt || [];
@@ -234,14 +234,14 @@
     <span data-search-clear=""><i class="fa fa-close"></i></span>
 </div>
 
-<script type="text/javascript" src="https://shardingsphere.apache.org/elasticjob/current/js/lunr.min.js?1798071427"></script>
-<script type="text/javascript" src="https://shardingsphere.apache.org/elasticjob/current/js/auto-complete.js?1798071427"></script>
+<script type="text/javascript" src="https://shardingsphere.apache.org/elasticjob/current/js/lunr.min.js?1798157825"></script>
+<script type="text/javascript" src="https://shardingsphere.apache.org/elasticjob/current/js/auto-complete.js?1798157825"></script>
 <script type="text/javascript">
     
         var baseurl = "\/cn";
     
 </script>
-<script type="text/javascript" src="https://shardingsphere.apache.org/elasticjob/current/js/search.js?1798071427"></script>
+<script type="text/javascript" src="https://shardingsphere.apache.org/elasticjob/current/js/search.js?1798157825"></script>
 
     
   </div>
@@ -1944,6 +1944,7 @@
         <li><a href="#注册中心数据结构">注册中心数据结构</a></li>
         <li><a href="#config-节点">config 节点</a></li>
         <li><a href="#instances-节点">instances 节点</a></li>
+        <li><a href="#graceful-shutdown-节点">graceful-shutdown 节点</a></li>
         <li><a href="#sharding-节点">sharding 节点</a></li>
         <li><a href="#servers-节点">servers 节点</a></li>
         <li><a href="#leader-节点">leader 节点</a></li>
@@ -1990,7 +1991,8 @@
 <ul>
 <li>第一台服务器上线触发主服务器选举。主服务器一旦下线，则重新触发选举，选举过程中阻塞，只有主服务器选举完成，才会执行其他任务。</li>
 <li>某作业服务器上线时会自动将服务器信息注册到注册中心，下线时会自动更新服务器状态。</li>
-<li>主节点选举，服务器上下线，分片总数变更均更新重新分片标记。</li>
+<li>主节点选举，服务器上下线，分片总数或作业标签变更均更新重新分片标记。</li>
+<li>写入分片结果时会同时清除重新分片标记，包括主服务器分片期间因变更而设置的标记。如果在此期间有可运行该作业的服务器上下线，或分片总数、作业标签发生变更，主服务器会在分片结束后立即重新分片，正在等待分片的服务器会一直等到分片结果为最新，无需等到下次任务触发。启用 <code>staticSharding</code> 的作业不会因作业服务器上下线而重新分片。主服务器连续最多分片三次；如仍有变更，则保留重新分片标记，留待下次任务触发时分片，此时正在等待分片的服务器会像重新分片标记存在时一样，继续等待下次任务触发时的分片，最长等待 <code>maxWaitMillis</code>，超时后会通知作业的错误处理器，并按现有分片结果继续执行。</li>
 <li>定时任务触发时，如需重新分片，则通过主服务器分片，分片过程中阻塞，分片结束后才可执行任务。如分片过程中主服务器下线，则先选举主服务器，再分片。</li>
 <li>通过上一项说明可知，为了维持作业运行时的稳定性，运行过程中只会标记分片状态，不会重新分片。分片仅可能发生在下次任务触发前。</li>
 <li>每次分片都会按服务器IP排序，保证分片结果不会产生较大波动。</li>
@@ -1998,7 +2000,7 @@
 </ul>
 <h3 id="注册中心数据结构">注册中心数据结构</h3>
 <p>注册中心在定义的命名空间下，创建作业名称节点，用于区分不同作业，所以作业一旦创建则不能修改作业名称，如果修改名称将视为新的作业。
-作业名称节点下又包含5个数据子节点，分别是 config, instances, sharding, servers 和 leader。</p>
+作业名称节点下又包含6个数据子节点，分别是 config, instances, graceful-shutdown, sharding, servers 和 leader。</p>
 <h3 id="config-节点">config 节点</h3>
 <p>作业配置信息，以 YAML 格式存储。</p>
 <h3 id="instances-节点">instances 节点</h3>
@@ -2008,6 +2010,11 @@
 因此，即使不同宿主机上的 Docker 容器拥有相同的 IP 地址和 PID，它们的作业运行实例主键也不会相同。
 作业运行实例主键均为临时节点，当作业实例上线时注册，下线时自动清理。注册中心监控这些节点的变化来协调分布式作业的分片以及高可用。
 可在作业运行实例节点写入 TRIGGER 表示该实例立即执行一次。</p>
+<h3 id="graceful-shutdown-节点">graceful-shutdown 节点</h3>
+<p>优雅关闭的作业运行实例会在删除 instances 下自己的节点之前，在此写入一个以其主键命名的子节点。
+节点值是该作业运行实例仍在执行的分片项序号，以逗号分隔，没有则为空。
+只要该节点存在，其他作业运行实例就不会接管它列出的分片项。
+该节点是临时节点，会随作业运行实例的会话一起被删除，届时失效转移会接管仍在其上运行的分片项。</p>
 <h3 id="sharding-节点">sharding 节点</h3>
 <p>作业分片信息，子节点是分片项序号，从零开始，至分片总数减一。
 分片项序号的子节点存储详细信息。每个分片项下的子节点用于控制和记录分片运行状态。
@@ -2079,12 +2086,12 @@
 <tr>
 <td>sharding\necessary</td>
 <td style="text-align:left">否</td>
-<td style="text-align:left">是否需要重新分片的标记<br />如果分片总数变化，或作业服务器节点上下线或启用/禁用，以及主节点选举，会触发设置重分片标记<br />作业在下次执行时使用主节点重新分片，且中间不会被打断<br />作业执行时不会触发分片</td>
+<td style="text-align:left">是否需要重新分片的标记<br />如果分片总数或作业标签变化，或作业服务器节点上下线或启用/禁用，以及主节点选举，会触发设置重分片标记<br />主节点写入的分片结果如果已经过时，主节点会自己再次设置此标记并立即重新分片，连续最多分片三次<br />作业在下次执行时使用主节点重新分片，且中间不会被打断<br />作业执行时不会触发分片</td>
 </tr>
 <tr>
 <td>sharding\processing</td>
 <td style="text-align:left">是</td>
-<td style="text-align:left">主节点在分片时持有的节点<br />如果有此节点，所有的作业执行都将阻塞，直至分片结束<br />主节点分片结束或主节点崩溃会删除此临时节点</td>
+<td style="text-align:left">主节点在分片时持有的节点<br />如果有此节点，所有的作业执行都将阻塞，直至分片结束<br />主节点重新分片时会一直持有此节点，直至分片结果为最新或已连续分片三次<br />主节点分片结束或主节点崩溃会删除此临时节点</td>
 </tr>
 <tr>
 <td>failover\items\分片项</td>
@@ -3122,17 +3129,17 @@
     <div style="left: -1000px; overflow: scroll; position: absolute; top: -1000px; border: none; box-sizing: content-box; height: 200px; margin: 0px; padding: 0px; width: 200px;">
       <div style="border: none; box-sizing: content-box; height: 200px; margin: 0px; padding: 0px; width: 200px;"></div>
     </div>
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/clipboard.min.js?1798071427"></script>
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/perfect-scrollbar.min.js?1798071427"></script>
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/perfect-scrollbar.jquery.min.js?1798071427"></script>
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/jquery.sticky.js?1798071427"></script>
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/featherlight.min.js?1798071427"></script>
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/html5shiv-printshiv.min.js?1798071427"></script>
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/highlight.pack.js?1798071427"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/clipboard.min.js?1798157825"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/perfect-scrollbar.min.js?1798157825"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/perfect-scrollbar.jquery.min.js?1798157825"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/jquery.sticky.js?1798157825"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/featherlight.min.js?1798157825"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/html5shiv-printshiv.min.js?1798157825"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/highlight.pack.js?1798157825"></script>
     <script>hljs.initHighlightingOnLoad();</script>
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/modernizr.custom.71422.js?1798071427"></script>
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/learn.js?1798071427"></script>
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/hugo-learn.js?1798071427"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/modernizr.custom.71422.js?1798157825"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/learn.js?1798157825"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/hugo-learn.js?1798157825"></script>
 
     
 

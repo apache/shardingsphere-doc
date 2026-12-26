@@ -134,59 +134,59 @@
 <a class="jxr_linenumber" name="L126" href="#L126">126</a>         }
 <a class="jxr_linenumber" name="L127" href="#L127">127</a>     }
 <a class="jxr_linenumber" name="L128" href="#L128">128</a>     
-<a class="jxr_linenumber" name="L129" href="#L129">129</a>     @Test
-<a class="jxr_linenumber" name="L130" href="#L130">130</a>     <strong class="jxr_keyword">void</strong> assertCloseWaitsForToolHandler() <strong class="jxr_keyword">throws</strong> InterruptedException, ExecutionException {
-<a class="jxr_linenumber" name="L131" href="#L131">131</a>         MCPRuntimeContext runtimeContext = createRuntimeContext();
-<a class="jxr_linenumber" name="L132" href="#L132">132</a>         CountDownLatch handlerStarted = <strong class="jxr_keyword">new</strong> CountDownLatch(1);
-<a class="jxr_linenumber" name="L133" href="#L133">133</a>         CountDownLatch releaseHandler = <strong class="jxr_keyword">new</strong> CountDownLatch(1);
-<a class="jxr_linenumber" name="L134" href="#L134">134</a>         CountDownLatch closeAttempted = <strong class="jxr_keyword">new</strong> CountDownLatch(1);
-<a class="jxr_linenumber" name="L135" href="#L135">135</a>         CountDownLatch closeCompleted = <strong class="jxr_keyword">new</strong> CountDownLatch(1);
-<a class="jxr_linenumber" name="L136" href="#L136">136</a>         MCPToolHandler&lt;MCPRequestContext&gt; handler = mock(MCPToolHandler.<strong class="jxr_keyword">class</strong>);
-<a class="jxr_linenumber" name="L137" href="#L137">137</a>         when(handler.getContextType()).thenReturn(MCPRequestContext.<strong class="jxr_keyword">class</strong>);
-<a class="jxr_linenumber" name="L138" href="#L138">138</a>         when(handler.handle(any(), eq(Map.of()))).thenAnswer(invocation -&gt; {
-<a class="jxr_linenumber" name="L139" href="#L139">139</a>             handlerStarted.countDown();
-<a class="jxr_linenumber" name="L140" href="#L140">140</a>             assertTrue(releaseHandler.await(1L, TimeUnit.SECONDS));
-<a class="jxr_linenumber" name="L141" href="#L141">141</a>             <strong class="jxr_keyword">return</strong> mock(MCPSuccessPayload.<strong class="jxr_keyword">class</strong>);
-<a class="jxr_linenumber" name="L142" href="#L142">142</a>         });
-<a class="jxr_linenumber" name="L143" href="#L143">143</a>         MCPToolDefinition toolDefinition = <strong class="jxr_keyword">new</strong> MCPToolDefinition(ToolDefinitionRegistry.getToolDefinition(<span class="jxr_string">"database_gateway_search_metadata"</span>).getDescriptor(), handler);
-<a class="jxr_linenumber" name="L144" href="#L144">144</a>         ExecutorService executorService = Executors.newFixedThreadPool(2);
-<a class="jxr_linenumber" name="L145" href="#L145">145</a>         <strong class="jxr_keyword">try</strong> {
-<a class="jxr_linenumber" name="L146" href="#L146">146</a>             Future&lt;MCPSuccessPayload&gt; toolFuture = executorService.submit(() -&gt; <strong class="jxr_keyword">new</strong> MCPToolController(runtimeContext).handle(<span class="jxr_string">"session-1"</span>, toolDefinition, Map.of()));
-<a class="jxr_linenumber" name="L147" href="#L147">147</a>             assertTrue(handlerStarted.await(1L, TimeUnit.SECONDS));
-<a class="jxr_linenumber" name="L148" href="#L148">148</a>             assertFalse(toolFuture.isDone());
-<a class="jxr_linenumber" name="L149" href="#L149">149</a>             Future&lt;?&gt; closeFuture = executorService.submit(() -&gt; {
-<a class="jxr_linenumber" name="L150" href="#L150">150</a>                 closeAttempted.countDown();
-<a class="jxr_linenumber" name="L151" href="#L151">151</a>                 <strong class="jxr_keyword">new</strong> MCPSessionExecutionCoordinator(runtimeContext.getSessionManager()).closeSession(<span class="jxr_string">"session-1"</span>);
-<a class="jxr_linenumber" name="L152" href="#L152">152</a>                 closeCompleted.countDown();
-<a class="jxr_linenumber" name="L153" href="#L153">153</a>             });
-<a class="jxr_linenumber" name="L154" href="#L154">154</a>             assertFalse(closeFuture.isDone());
-<a class="jxr_linenumber" name="L155" href="#L155">155</a>             assertTrue(closeAttempted.await(1L, TimeUnit.SECONDS));
-<a class="jxr_linenumber" name="L156" href="#L156">156</a>             assertFalse(closeCompleted.await(200L, TimeUnit.MILLISECONDS));
-<a class="jxr_linenumber" name="L157" href="#L157">157</a>             releaseHandler.countDown();
-<a class="jxr_linenumber" name="L158" href="#L158">158</a>             toolFuture.get();
-<a class="jxr_linenumber" name="L159" href="#L159">159</a>             closeFuture.get();
-<a class="jxr_linenumber" name="L160" href="#L160">160</a>             assertFalse(runtimeContext.getSessionManager().hasSession(<span class="jxr_string">"session-1"</span>));
-<a class="jxr_linenumber" name="L161" href="#L161">161</a>         } <strong class="jxr_keyword">finally</strong> {
-<a class="jxr_linenumber" name="L162" href="#L162">162</a>             releaseHandler.countDown();
-<a class="jxr_linenumber" name="L163" href="#L163">163</a>             executorService.shutdownNow();
-<a class="jxr_linenumber" name="L164" href="#L164">164</a>         }
-<a class="jxr_linenumber" name="L165" href="#L165">165</a>     }
-<a class="jxr_linenumber" name="L166" href="#L166">166</a>     
-<a class="jxr_linenumber" name="L167" href="#L167">167</a>     <strong class="jxr_keyword">private</strong> MCPToolController createController(<strong class="jxr_keyword">final</strong> <strong class="jxr_keyword">int</strong> maxToolCallsPerSession) {
-<a class="jxr_linenumber" name="L168" href="#L168">168</a>         String previous = System.getProperty(MCPRuntimeProtectionPolicy.MAX_TOOL_CALLS_PER_SESSION_PROPERTY);
-<a class="jxr_linenumber" name="L169" href="#L169">169</a>         <strong class="jxr_keyword">try</strong> {
-<a class="jxr_linenumber" name="L170" href="#L170">170</a>             System.setProperty(MCPRuntimeProtectionPolicy.MAX_TOOL_CALLS_PER_SESSION_PROPERTY, String.valueOf(maxToolCallsPerSession));
-<a class="jxr_linenumber" name="L171" href="#L171">171</a>             <strong class="jxr_keyword">return</strong> <strong class="jxr_keyword">new</strong> MCPToolController(createRuntimeContext());
-<a class="jxr_linenumber" name="L172" href="#L172">172</a>         } <strong class="jxr_keyword">finally</strong> {
-<a class="jxr_linenumber" name="L173" href="#L173">173</a>             resetMaxToolCallsPerSessionProperty(previous);
-<a class="jxr_linenumber" name="L174" href="#L174">174</a>         }
-<a class="jxr_linenumber" name="L175" href="#L175">175</a>     }
-<a class="jxr_linenumber" name="L176" href="#L176">176</a>     
-<a class="jxr_linenumber" name="L177" href="#L177">177</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> resetMaxToolCallsPerSessionProperty(<strong class="jxr_keyword">final</strong> String previous) {
-<a class="jxr_linenumber" name="L178" href="#L178">178</a>         <strong class="jxr_keyword">if</strong> (<strong class="jxr_keyword">null</strong> == previous) {
-<a class="jxr_linenumber" name="L179" href="#L179">179</a>             System.clearProperty(MCPRuntimeProtectionPolicy.MAX_TOOL_CALLS_PER_SESSION_PROPERTY);
-<a class="jxr_linenumber" name="L180" href="#L180">180</a>         } <strong class="jxr_keyword">else</strong> {
-<a class="jxr_linenumber" name="L181" href="#L181">181</a>             System.setProperty(MCPRuntimeProtectionPolicy.MAX_TOOL_CALLS_PER_SESSION_PROPERTY, previous);
+<a class="jxr_linenumber" name="L129" href="#L129">129</a>     <strong class="jxr_keyword">private</strong> MCPToolController createController(<strong class="jxr_keyword">final</strong> <strong class="jxr_keyword">int</strong> maxToolCallsPerSession) {
+<a class="jxr_linenumber" name="L130" href="#L130">130</a>         String previous = System.getProperty(MCPRuntimeProtectionPolicy.MAX_TOOL_CALLS_PER_SESSION_PROPERTY);
+<a class="jxr_linenumber" name="L131" href="#L131">131</a>         <strong class="jxr_keyword">try</strong> {
+<a class="jxr_linenumber" name="L132" href="#L132">132</a>             System.setProperty(MCPRuntimeProtectionPolicy.MAX_TOOL_CALLS_PER_SESSION_PROPERTY, String.valueOf(maxToolCallsPerSession));
+<a class="jxr_linenumber" name="L133" href="#L133">133</a>             <strong class="jxr_keyword">return</strong> <strong class="jxr_keyword">new</strong> MCPToolController(createRuntimeContext());
+<a class="jxr_linenumber" name="L134" href="#L134">134</a>         } <strong class="jxr_keyword">finally</strong> {
+<a class="jxr_linenumber" name="L135" href="#L135">135</a>             resetMaxToolCallsPerSessionProperty(previous);
+<a class="jxr_linenumber" name="L136" href="#L136">136</a>         }
+<a class="jxr_linenumber" name="L137" href="#L137">137</a>     }
+<a class="jxr_linenumber" name="L138" href="#L138">138</a>     
+<a class="jxr_linenumber" name="L139" href="#L139">139</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> resetMaxToolCallsPerSessionProperty(<strong class="jxr_keyword">final</strong> String previous) {
+<a class="jxr_linenumber" name="L140" href="#L140">140</a>         <strong class="jxr_keyword">if</strong> (<strong class="jxr_keyword">null</strong> == previous) {
+<a class="jxr_linenumber" name="L141" href="#L141">141</a>             System.clearProperty(MCPRuntimeProtectionPolicy.MAX_TOOL_CALLS_PER_SESSION_PROPERTY);
+<a class="jxr_linenumber" name="L142" href="#L142">142</a>         } <strong class="jxr_keyword">else</strong> {
+<a class="jxr_linenumber" name="L143" href="#L143">143</a>             System.setProperty(MCPRuntimeProtectionPolicy.MAX_TOOL_CALLS_PER_SESSION_PROPERTY, previous);
+<a class="jxr_linenumber" name="L144" href="#L144">144</a>         }
+<a class="jxr_linenumber" name="L145" href="#L145">145</a>     }
+<a class="jxr_linenumber" name="L146" href="#L146">146</a>     
+<a class="jxr_linenumber" name="L147" href="#L147">147</a>     @Test
+<a class="jxr_linenumber" name="L148" href="#L148">148</a>     <strong class="jxr_keyword">void</strong> assertCloseWaitsForToolHandler() <strong class="jxr_keyword">throws</strong> InterruptedException, ExecutionException {
+<a class="jxr_linenumber" name="L149" href="#L149">149</a>         MCPRuntimeContext runtimeContext = createRuntimeContext();
+<a class="jxr_linenumber" name="L150" href="#L150">150</a>         CountDownLatch handlerStarted = <strong class="jxr_keyword">new</strong> CountDownLatch(1);
+<a class="jxr_linenumber" name="L151" href="#L151">151</a>         CountDownLatch releaseHandler = <strong class="jxr_keyword">new</strong> CountDownLatch(1);
+<a class="jxr_linenumber" name="L152" href="#L152">152</a>         CountDownLatch closeAttempted = <strong class="jxr_keyword">new</strong> CountDownLatch(1);
+<a class="jxr_linenumber" name="L153" href="#L153">153</a>         CountDownLatch closeCompleted = <strong class="jxr_keyword">new</strong> CountDownLatch(1);
+<a class="jxr_linenumber" name="L154" href="#L154">154</a>         MCPToolHandler&lt;MCPRequestContext&gt; handler = mock(MCPToolHandler.<strong class="jxr_keyword">class</strong>);
+<a class="jxr_linenumber" name="L155" href="#L155">155</a>         when(handler.getContextType()).thenReturn(MCPRequestContext.<strong class="jxr_keyword">class</strong>);
+<a class="jxr_linenumber" name="L156" href="#L156">156</a>         when(handler.handle(any(), eq(Map.of()))).thenAnswer(invocation -&gt; {
+<a class="jxr_linenumber" name="L157" href="#L157">157</a>             handlerStarted.countDown();
+<a class="jxr_linenumber" name="L158" href="#L158">158</a>             assertTrue(releaseHandler.await(1L, TimeUnit.SECONDS));
+<a class="jxr_linenumber" name="L159" href="#L159">159</a>             <strong class="jxr_keyword">return</strong> mock(MCPSuccessPayload.<strong class="jxr_keyword">class</strong>);
+<a class="jxr_linenumber" name="L160" href="#L160">160</a>         });
+<a class="jxr_linenumber" name="L161" href="#L161">161</a>         MCPToolDefinition toolDefinition = <strong class="jxr_keyword">new</strong> MCPToolDefinition(ToolDefinitionRegistry.getToolDefinition(<span class="jxr_string">"database_gateway_search_metadata"</span>).getDescriptor(), handler);
+<a class="jxr_linenumber" name="L162" href="#L162">162</a>         ExecutorService executorService = Executors.newFixedThreadPool(2);
+<a class="jxr_linenumber" name="L163" href="#L163">163</a>         <strong class="jxr_keyword">try</strong> {
+<a class="jxr_linenumber" name="L164" href="#L164">164</a>             Future&lt;MCPSuccessPayload&gt; toolFuture = executorService.submit(() -&gt; <strong class="jxr_keyword">new</strong> MCPToolController(runtimeContext).handle(<span class="jxr_string">"session-1"</span>, toolDefinition, Map.of()));
+<a class="jxr_linenumber" name="L165" href="#L165">165</a>             assertTrue(handlerStarted.await(1L, TimeUnit.SECONDS));
+<a class="jxr_linenumber" name="L166" href="#L166">166</a>             assertFalse(toolFuture.isDone());
+<a class="jxr_linenumber" name="L167" href="#L167">167</a>             Future&lt;?&gt; closeFuture = executorService.submit(() -&gt; {
+<a class="jxr_linenumber" name="L168" href="#L168">168</a>                 closeAttempted.countDown();
+<a class="jxr_linenumber" name="L169" href="#L169">169</a>                 <strong class="jxr_keyword">new</strong> MCPSessionExecutionCoordinator(runtimeContext.getSessionManager()).closeSession(<span class="jxr_string">"session-1"</span>);
+<a class="jxr_linenumber" name="L170" href="#L170">170</a>                 closeCompleted.countDown();
+<a class="jxr_linenumber" name="L171" href="#L171">171</a>             });
+<a class="jxr_linenumber" name="L172" href="#L172">172</a>             assertFalse(closeFuture.isDone());
+<a class="jxr_linenumber" name="L173" href="#L173">173</a>             assertTrue(closeAttempted.await(1L, TimeUnit.SECONDS));
+<a class="jxr_linenumber" name="L174" href="#L174">174</a>             assertFalse(closeCompleted.await(200L, TimeUnit.MILLISECONDS));
+<a class="jxr_linenumber" name="L175" href="#L175">175</a>             releaseHandler.countDown();
+<a class="jxr_linenumber" name="L176" href="#L176">176</a>             toolFuture.get();
+<a class="jxr_linenumber" name="L177" href="#L177">177</a>             closeFuture.get();
+<a class="jxr_linenumber" name="L178" href="#L178">178</a>             assertFalse(runtimeContext.getSessionManager().hasSession(<span class="jxr_string">"session-1"</span>));
+<a class="jxr_linenumber" name="L179" href="#L179">179</a>         } <strong class="jxr_keyword">finally</strong> {
+<a class="jxr_linenumber" name="L180" href="#L180">180</a>             releaseHandler.countDown();
+<a class="jxr_linenumber" name="L181" href="#L181">181</a>             executorService.shutdownNow();
 <a class="jxr_linenumber" name="L182" href="#L182">182</a>         }
 <a class="jxr_linenumber" name="L183" href="#L183">183</a>     }
 <a class="jxr_linenumber" name="L184" href="#L184">184</a>     

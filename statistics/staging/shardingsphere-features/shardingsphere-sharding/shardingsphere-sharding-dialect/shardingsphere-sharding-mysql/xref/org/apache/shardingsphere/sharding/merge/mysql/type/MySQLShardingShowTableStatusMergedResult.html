@@ -56,47 +56,51 @@
 <a class="jxr_linenumber" name="L48" href="#L48">48</a>                                                <strong class="jxr_keyword">final</strong> SQLStatementContext sqlStatementContext, <strong class="jxr_keyword">final</strong> List&lt;QueryResult&gt; queryResults) <strong class="jxr_keyword">throws</strong> SQLException {
 <a class="jxr_linenumber" name="L49" href="#L49">49</a>          Map&lt;String, MemoryQueryResultRow&gt; memoryQueryResultRows = <strong class="jxr_keyword">new</strong> LinkedHashMap&lt;&gt;();
 <a class="jxr_linenumber" name="L50" href="#L50">50</a>          <strong class="jxr_keyword">for</strong> (QueryResult each : queryResults) {
-<a class="jxr_linenumber" name="L51" href="#L51">51</a>              <strong class="jxr_keyword">while</strong> (each.next()) {
-<a class="jxr_linenumber" name="L52" href="#L52">52</a>                  MemoryQueryResultRow memoryResultSetRow = <strong class="jxr_keyword">new</strong> MemoryQueryResultRow(each);
-<a class="jxr_linenumber" name="L53" href="#L53">53</a>                  String actualTableName = memoryResultSetRow.getCell(1).toString();
-<a class="jxr_linenumber" name="L54" href="#L54">54</a>                  Optional&lt;ShardingTable&gt; shardingTable = shardingRule.findShardingTableByActualTable(actualTableName);
-<a class="jxr_linenumber" name="L55" href="#L55">55</a>                  shardingTable.ifPresent(optional -&gt; memoryResultSetRow.setCell(1, optional.getLogicTable()));
-<a class="jxr_linenumber" name="L56" href="#L56">56</a>                  String tableName = memoryResultSetRow.getCell(1).toString();
-<a class="jxr_linenumber" name="L57" href="#L57">57</a>                  <strong class="jxr_keyword">if</strong> (memoryQueryResultRows.containsKey(tableName)) {
-<a class="jxr_linenumber" name="L58" href="#L58">58</a>                      merge(memoryQueryResultRows.get(tableName), memoryResultSetRow);
-<a class="jxr_linenumber" name="L59" href="#L59">59</a>                  } <strong class="jxr_keyword">else</strong> {
-<a class="jxr_linenumber" name="L60" href="#L60">60</a>                      memoryQueryResultRows.put(tableName, memoryResultSetRow);
-<a class="jxr_linenumber" name="L61" href="#L61">61</a>                  }
-<a class="jxr_linenumber" name="L62" href="#L62">62</a>              }
-<a class="jxr_linenumber" name="L63" href="#L63">63</a>          }
-<a class="jxr_linenumber" name="L64" href="#L64">64</a>          <strong class="jxr_keyword">return</strong> <strong class="jxr_keyword">new</strong> LinkedList&lt;&gt;(memoryQueryResultRows.values());
-<a class="jxr_linenumber" name="L65" href="#L65">65</a>      }
-<a class="jxr_linenumber" name="L66" href="#L66">66</a>      
-<a class="jxr_linenumber" name="L67" href="#L67">67</a>      <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> merge(<strong class="jxr_keyword">final</strong> MemoryQueryResultRow row, <strong class="jxr_keyword">final</strong> MemoryQueryResultRow newRow) {
-<a class="jxr_linenumber" name="L68" href="#L68">68</a>          row.setCell(5, sum(row.getCell(5), newRow.getCell(5)));
-<a class="jxr_linenumber" name="L69" href="#L69">69</a>          row.setCell(7, sum(row.getCell(7), newRow.getCell(7)));
-<a class="jxr_linenumber" name="L70" href="#L70">70</a>          row.setCell(8, sum(row.getCell(8), newRow.getCell(8)));
-<a class="jxr_linenumber" name="L71" href="#L71">71</a>          row.setCell(9, sum(row.getCell(9), newRow.getCell(9)));
-<a class="jxr_linenumber" name="L72" href="#L72">72</a>          row.setCell(10, sum(row.getCell(10), newRow.getCell(10)));
-<a class="jxr_linenumber" name="L73" href="#L73">73</a>          row.setCell(6, avg(row.getCell(7), row.getCell(5)));
-<a class="jxr_linenumber" name="L74" href="#L74">74</a>      }
-<a class="jxr_linenumber" name="L75" href="#L75">75</a>      
-<a class="jxr_linenumber" name="L76" href="#L76">76</a>      <strong class="jxr_keyword">private</strong> BigInteger sum(<strong class="jxr_keyword">final</strong> Object num1, <strong class="jxr_keyword">final</strong> Object num2) {
-<a class="jxr_linenumber" name="L77" href="#L77">77</a>          <strong class="jxr_keyword">return</strong> <strong class="jxr_keyword">null</strong> == num1 &amp;&amp; <strong class="jxr_keyword">null</strong> == num2 ? <strong class="jxr_keyword">null</strong> : getNonNullBigInteger(num1).add(getNonNullBigInteger(num2));
+<a class="jxr_linenumber" name="L51" href="#L51">51</a>              mergeTableStatusRows(shardingRule, each, memoryQueryResultRows);
+<a class="jxr_linenumber" name="L52" href="#L52">52</a>          }
+<a class="jxr_linenumber" name="L53" href="#L53">53</a>          <strong class="jxr_keyword">return</strong> <strong class="jxr_keyword">new</strong> LinkedList&lt;&gt;(memoryQueryResultRows.values());
+<a class="jxr_linenumber" name="L54" href="#L54">54</a>      }
+<a class="jxr_linenumber" name="L55" href="#L55">55</a>      
+<a class="jxr_linenumber" name="L56" href="#L56">56</a>      <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> mergeTableStatusRows(<strong class="jxr_keyword">final</strong> ShardingRule shardingRule, <strong class="jxr_keyword">final</strong> QueryResult queryResult, <strong class="jxr_keyword">final</strong> Map&lt;String, MemoryQueryResultRow&gt; memoryQueryResultRows) <strong class="jxr_keyword">throws</strong> SQLException {
+<a class="jxr_linenumber" name="L57" href="#L57">57</a>          <strong class="jxr_keyword">while</strong> (queryResult.next()) {
+<a class="jxr_linenumber" name="L58" href="#L58">58</a>              MemoryQueryResultRow memoryResultSetRow = <strong class="jxr_keyword">new</strong> MemoryQueryResultRow(queryResult);
+<a class="jxr_linenumber" name="L59" href="#L59">59</a>              String actualTableName = memoryResultSetRow.getCell(1).toString();
+<a class="jxr_linenumber" name="L60" href="#L60">60</a>              Optional&lt;ShardingTable&gt; shardingTable = shardingRule.findShardingTableByActualTable(actualTableName);
+<a class="jxr_linenumber" name="L61" href="#L61">61</a>              shardingTable.ifPresent(optional -&gt; memoryResultSetRow.setCell(1, optional.getLogicTable()));
+<a class="jxr_linenumber" name="L62" href="#L62">62</a>              String tableName = memoryResultSetRow.getCell(1).toString();
+<a class="jxr_linenumber" name="L63" href="#L63">63</a>              <strong class="jxr_keyword">if</strong> (memoryQueryResultRows.containsKey(tableName)) {
+<a class="jxr_linenumber" name="L64" href="#L64">64</a>                  merge(memoryQueryResultRows.get(tableName), memoryResultSetRow);
+<a class="jxr_linenumber" name="L65" href="#L65">65</a>              } <strong class="jxr_keyword">else</strong> {
+<a class="jxr_linenumber" name="L66" href="#L66">66</a>                  memoryQueryResultRows.put(tableName, memoryResultSetRow);
+<a class="jxr_linenumber" name="L67" href="#L67">67</a>              }
+<a class="jxr_linenumber" name="L68" href="#L68">68</a>          }
+<a class="jxr_linenumber" name="L69" href="#L69">69</a>      }
+<a class="jxr_linenumber" name="L70" href="#L70">70</a>      
+<a class="jxr_linenumber" name="L71" href="#L71">71</a>      <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> merge(<strong class="jxr_keyword">final</strong> MemoryQueryResultRow row, <strong class="jxr_keyword">final</strong> MemoryQueryResultRow newRow) {
+<a class="jxr_linenumber" name="L72" href="#L72">72</a>          row.setCell(5, sum(row.getCell(5), newRow.getCell(5)));
+<a class="jxr_linenumber" name="L73" href="#L73">73</a>          row.setCell(7, sum(row.getCell(7), newRow.getCell(7)));
+<a class="jxr_linenumber" name="L74" href="#L74">74</a>          row.setCell(8, sum(row.getCell(8), newRow.getCell(8)));
+<a class="jxr_linenumber" name="L75" href="#L75">75</a>          row.setCell(9, sum(row.getCell(9), newRow.getCell(9)));
+<a class="jxr_linenumber" name="L76" href="#L76">76</a>          row.setCell(10, sum(row.getCell(10), newRow.getCell(10)));
+<a class="jxr_linenumber" name="L77" href="#L77">77</a>          row.setCell(6, avg(row.getCell(7), row.getCell(5)));
 <a class="jxr_linenumber" name="L78" href="#L78">78</a>      }
 <a class="jxr_linenumber" name="L79" href="#L79">79</a>      
-<a class="jxr_linenumber" name="L80" href="#L80">80</a>      <strong class="jxr_keyword">private</strong> BigInteger avg(<strong class="jxr_keyword">final</strong> Object sum, <strong class="jxr_keyword">final</strong> Object number) {
-<a class="jxr_linenumber" name="L81" href="#L81">81</a>          <strong class="jxr_keyword">if</strong> (<strong class="jxr_keyword">null</strong> == sum &amp;&amp; <strong class="jxr_keyword">null</strong> == number) {
-<a class="jxr_linenumber" name="L82" href="#L82">82</a>              <strong class="jxr_keyword">return</strong> <strong class="jxr_keyword">null</strong>;
-<a class="jxr_linenumber" name="L83" href="#L83">83</a>          }
-<a class="jxr_linenumber" name="L84" href="#L84">84</a>          BigInteger numberBigInteger = getNonNullBigInteger(number);
-<a class="jxr_linenumber" name="L85" href="#L85">85</a>          <strong class="jxr_keyword">return</strong> BigInteger.ZERO.equals(numberBigInteger) ? BigInteger.ZERO : getNonNullBigInteger(sum).divide(numberBigInteger);
-<a class="jxr_linenumber" name="L86" href="#L86">86</a>      }
-<a class="jxr_linenumber" name="L87" href="#L87">87</a>      
-<a class="jxr_linenumber" name="L88" href="#L88">88</a>      <strong class="jxr_keyword">private</strong> BigInteger getNonNullBigInteger(<strong class="jxr_keyword">final</strong> Object value) {
-<a class="jxr_linenumber" name="L89" href="#L89">89</a>          <strong class="jxr_keyword">return</strong> Optional.ofNullable(value).filter(BigInteger.<strong class="jxr_keyword">class</strong>::isInstance).map(BigInteger.<strong class="jxr_keyword">class</strong>::<strong class="jxr_keyword">cast</strong>).orElse(BigInteger.ZERO);
+<a class="jxr_linenumber" name="L80" href="#L80">80</a>      <strong class="jxr_keyword">private</strong> BigInteger sum(<strong class="jxr_keyword">final</strong> Object num1, <strong class="jxr_keyword">final</strong> Object num2) {
+<a class="jxr_linenumber" name="L81" href="#L81">81</a>          <strong class="jxr_keyword">return</strong> <strong class="jxr_keyword">null</strong> == num1 &amp;&amp; <strong class="jxr_keyword">null</strong> == num2 ? <strong class="jxr_keyword">null</strong> : getNonNullBigInteger(num1).add(getNonNullBigInteger(num2));
+<a class="jxr_linenumber" name="L82" href="#L82">82</a>      }
+<a class="jxr_linenumber" name="L83" href="#L83">83</a>      
+<a class="jxr_linenumber" name="L84" href="#L84">84</a>      <strong class="jxr_keyword">private</strong> BigInteger avg(<strong class="jxr_keyword">final</strong> Object sum, <strong class="jxr_keyword">final</strong> Object number) {
+<a class="jxr_linenumber" name="L85" href="#L85">85</a>          <strong class="jxr_keyword">if</strong> (<strong class="jxr_keyword">null</strong> == sum &amp;&amp; <strong class="jxr_keyword">null</strong> == number) {
+<a class="jxr_linenumber" name="L86" href="#L86">86</a>              <strong class="jxr_keyword">return</strong> <strong class="jxr_keyword">null</strong>;
+<a class="jxr_linenumber" name="L87" href="#L87">87</a>          }
+<a class="jxr_linenumber" name="L88" href="#L88">88</a>          BigInteger numberBigInteger = getNonNullBigInteger(number);
+<a class="jxr_linenumber" name="L89" href="#L89">89</a>          <strong class="jxr_keyword">return</strong> BigInteger.ZERO.equals(numberBigInteger) ? BigInteger.ZERO : getNonNullBigInteger(sum).divide(numberBigInteger);
 <a class="jxr_linenumber" name="L90" href="#L90">90</a>      }
-<a class="jxr_linenumber" name="L91" href="#L91">91</a>  }
+<a class="jxr_linenumber" name="L91" href="#L91">91</a>      
+<a class="jxr_linenumber" name="L92" href="#L92">92</a>      <strong class="jxr_keyword">private</strong> BigInteger getNonNullBigInteger(<strong class="jxr_keyword">final</strong> Object value) {
+<a class="jxr_linenumber" name="L93" href="#L93">93</a>          <strong class="jxr_keyword">return</strong> Optional.ofNullable(value).filter(BigInteger.<strong class="jxr_keyword">class</strong>::isInstance).map(BigInteger.<strong class="jxr_keyword">class</strong>::<strong class="jxr_keyword">cast</strong>).orElse(BigInteger.ZERO);
+<a class="jxr_linenumber" name="L94" href="#L94">94</a>      }
+<a class="jxr_linenumber" name="L95" href="#L95">95</a>  }
 </pre>
 <hr/>
 <div id="footer">Copyright &#169; 2026 <a href="https://www.apache.org/">The Apache Software Foundation</a>. All rights reserved.</div>

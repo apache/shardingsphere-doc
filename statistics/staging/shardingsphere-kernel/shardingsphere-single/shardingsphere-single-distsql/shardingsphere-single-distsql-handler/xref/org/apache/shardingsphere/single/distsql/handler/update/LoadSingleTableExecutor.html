@@ -118,7 +118,7 @@
 <a class="jxr_linenumber" name="L110" href="#L110">110</a>                 .stream().collect(Collectors.toMap(Entry::getKey, entry -&gt; entry.getValue().getDataSource()));
 <a class="jxr_linenumber" name="L111" href="#L111">111</a>         Map&lt;String, DataSource&gt; aggregatedDataSourceMap = PhysicalDataSourceAggregator.getAggregatedDataSources(dataSourceMap, database.getRuleMetaData().getRules());
 <a class="jxr_linenumber" name="L112" href="#L112">112</a>         Collection&lt;String&gt; invalidDataSources = storageUnitNames.stream().filter(each -&gt; !aggregatedDataSourceMap.containsKey(each)).collect(Collectors.toList());
-<a class="jxr_linenumber" name="L113" href="#L113">113</a>         ShardingSpherePreconditions.checkState(invalidDataSources.isEmpty(), () -&gt; <strong class="jxr_keyword">new</strong> InvalidStorageUnitStatusException(String.format(<span class="jxr_string">"`%s` is invalid, please use `%s`"</span>,
+<a class="jxr_linenumber" name="L113" href="#L113">113</a>         ShardingSpherePreconditions.checkMustEmpty(invalidDataSources, () -&gt; <strong class="jxr_keyword">new</strong> InvalidStorageUnitStatusException(String.format(<span class="jxr_string">"`%s` is invalid, please use `%s`"</span>,
 <a class="jxr_linenumber" name="L114" href="#L114">114</a>                 String.join(<span class="jxr_string">","</span>, invalidDataSources), String.join(<span class="jxr_string">","</span>, aggregatedDataSourceMap.keySet()))));
 <a class="jxr_linenumber" name="L115" href="#L115">115</a>         Map&lt;String, DatabaseType&gt; storageUnitDatabaseTypes = getStorageUnitDatabaseTypes(storageUnitNames, aggregatedDataSourceMap);
 <a class="jxr_linenumber" name="L116" href="#L116">116</a>         Map&lt;String, Map&lt;String, Collection&lt;String&gt;&gt;&gt; actualTableNodes = getActualTableNodes(storageUnitNames, aggregatedDataSourceMap, storageUnitDatabaseTypes);
@@ -127,7 +127,7 @@
 <a class="jxr_linenumber" name="L119" href="#L119">119</a>             String tableName = each.getTableName();
 <a class="jxr_linenumber" name="L120" href="#L120">120</a>             <strong class="jxr_keyword">if</strong> (!SingleTableConstants.ASTERISK.equals(tableName)) {
 <a class="jxr_linenumber" name="L121" href="#L121">121</a>                 String storageUnitName = each.getStorageUnitName();
-<a class="jxr_linenumber" name="L122" href="#L122">122</a>                 ShardingSpherePreconditions.checkState(actualTableNodes.containsKey(storageUnitName), () -&gt; <strong class="jxr_keyword">new</strong> TableNotFoundException(tableName, storageUnitName));
+<a class="jxr_linenumber" name="L122" href="#L122">122</a>                 ShardingSpherePreconditions.checkContainsKey(actualTableNodes, storageUnitName, () -&gt; <strong class="jxr_keyword">new</strong> TableNotFoundException(tableName, storageUnitName));
 <a class="jxr_linenumber" name="L123" href="#L123">123</a>                 DatabaseType storageUnitDatabaseType = storageUnitDatabaseTypes.get(storageUnitName);
 <a class="jxr_linenumber" name="L124" href="#L124">124</a>                 Map&lt;String, Collection&lt;String&gt;&gt; schemaTableNames = actualTableNodes.get(storageUnitName);
 <a class="jxr_linenumber" name="L125" href="#L125">125</a>                 <strong class="jxr_keyword">boolean</strong> tableExists = each.getSchemaName().map(optional -&gt; schemaTableNames.getOrDefault(optional, Collections.emptySet()).contains(tableName))
@@ -151,30 +151,30 @@
 <a class="jxr_linenumber" name="L143" href="#L143">143</a>         <strong class="jxr_keyword">return</strong> IdentifierNormalizeEngine.findMatchedIdentifier(schemaTableNames.keySet(), schemaPolicy, schemaName).map(schemaTableNames::get).orElseGet(Collections::emptySet);
 <a class="jxr_linenumber" name="L144" href="#L144">144</a>     }
 <a class="jxr_linenumber" name="L145" href="#L145">145</a>     
-<a class="jxr_linenumber" name="L146" href="#L146">146</a>     <strong class="jxr_keyword">private</strong> Map&lt;String, Map&lt;String, Collection&lt;String&gt;&gt;&gt; getActualTableNodes(<strong class="jxr_keyword">final</strong> Collection&lt;String&gt; storageUnitNames, <strong class="jxr_keyword">final</strong> Map&lt;String, DataSource&gt; aggregatedDataSourceMap,
-<a class="jxr_linenumber" name="L147" href="#L147">147</a>                                                                              <strong class="jxr_keyword">final</strong> Map&lt;String, DatabaseType&gt; storageUnitDatabaseTypes) {
-<a class="jxr_linenumber" name="L148" href="#L148">148</a>         Map&lt;String, Map&lt;String, Collection&lt;String&gt;&gt;&gt; result = <strong class="jxr_keyword">new</strong> LinkedHashMap&lt;&gt;(storageUnitNames.size(), 1F);
-<a class="jxr_linenumber" name="L149" href="#L149">149</a>         <strong class="jxr_keyword">for</strong> (String each : storageUnitNames) {
-<a class="jxr_linenumber" name="L150" href="#L150">150</a>             DataSource dataSource = aggregatedDataSourceMap.get(each);
-<a class="jxr_linenumber" name="L151" href="#L151">151</a>             Map&lt;String, Collection&lt;String&gt;&gt; schemaTableNames = SingleTableDataNodeLoader.loadSchemaTableNames(database.getName(), storageUnitDatabaseTypes.get(each),
-<a class="jxr_linenumber" name="L152" href="#L152">152</a>                     dataSource, each, Collections.emptySet(), Collections.emptySet());
-<a class="jxr_linenumber" name="L153" href="#L153">153</a>             <strong class="jxr_keyword">if</strong> (!schemaTableNames.isEmpty()) {
-<a class="jxr_linenumber" name="L154" href="#L154">154</a>                 result.put(each, schemaTableNames);
-<a class="jxr_linenumber" name="L155" href="#L155">155</a>             }
-<a class="jxr_linenumber" name="L156" href="#L156">156</a>         }
-<a class="jxr_linenumber" name="L157" href="#L157">157</a>         <strong class="jxr_keyword">return</strong> result;
-<a class="jxr_linenumber" name="L158" href="#L158">158</a>     }
-<a class="jxr_linenumber" name="L159" href="#L159">159</a>     
-<a class="jxr_linenumber" name="L160" href="#L160">160</a>     <strong class="jxr_keyword">private</strong> Map&lt;String, DatabaseType&gt; getStorageUnitDatabaseTypes(<strong class="jxr_keyword">final</strong> Collection&lt;String&gt; storageUnitNames, <strong class="jxr_keyword">final</strong> Map&lt;String, DataSource&gt; aggregatedDataSourceMap) {
-<a class="jxr_linenumber" name="L161" href="#L161">161</a>         Map&lt;String, DatabaseType&gt; result = <strong class="jxr_keyword">new</strong> LinkedHashMap&lt;&gt;(storageUnitNames.size(), 1F);
-<a class="jxr_linenumber" name="L162" href="#L162">162</a>         <strong class="jxr_keyword">for</strong> (String each : storageUnitNames) {
-<a class="jxr_linenumber" name="L163" href="#L163">163</a>             result.put(each, DatabaseTypeEngine.getStorageType(aggregatedDataSourceMap.get(each)));
-<a class="jxr_linenumber" name="L164" href="#L164">164</a>         }
-<a class="jxr_linenumber" name="L165" href="#L165">165</a>         <strong class="jxr_keyword">return</strong> result;
-<a class="jxr_linenumber" name="L166" href="#L166">166</a>     }
-<a class="jxr_linenumber" name="L167" href="#L167">167</a>     
-<a class="jxr_linenumber" name="L168" href="#L168">168</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">boolean</strong> isSameDatabaseType(<strong class="jxr_keyword">final</strong> DatabaseType protocolType, <strong class="jxr_keyword">final</strong> DatabaseType storageUnitDatabaseType) {
-<a class="jxr_linenumber" name="L169" href="#L169">169</a>         <strong class="jxr_keyword">return</strong> protocolType.getType().equalsIgnoreCase(storageUnitDatabaseType.getType());
+<a class="jxr_linenumber" name="L146" href="#L146">146</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">boolean</strong> isSameDatabaseType(<strong class="jxr_keyword">final</strong> DatabaseType protocolType, <strong class="jxr_keyword">final</strong> DatabaseType storageUnitDatabaseType) {
+<a class="jxr_linenumber" name="L147" href="#L147">147</a>         <strong class="jxr_keyword">return</strong> protocolType.getType().equalsIgnoreCase(storageUnitDatabaseType.getType());
+<a class="jxr_linenumber" name="L148" href="#L148">148</a>     }
+<a class="jxr_linenumber" name="L149" href="#L149">149</a>     
+<a class="jxr_linenumber" name="L150" href="#L150">150</a>     <strong class="jxr_keyword">private</strong> Map&lt;String, Map&lt;String, Collection&lt;String&gt;&gt;&gt; getActualTableNodes(<strong class="jxr_keyword">final</strong> Collection&lt;String&gt; storageUnitNames, <strong class="jxr_keyword">final</strong> Map&lt;String, DataSource&gt; aggregatedDataSourceMap,
+<a class="jxr_linenumber" name="L151" href="#L151">151</a>                                                                              <strong class="jxr_keyword">final</strong> Map&lt;String, DatabaseType&gt; storageUnitDatabaseTypes) {
+<a class="jxr_linenumber" name="L152" href="#L152">152</a>         Map&lt;String, Map&lt;String, Collection&lt;String&gt;&gt;&gt; result = <strong class="jxr_keyword">new</strong> LinkedHashMap&lt;&gt;(storageUnitNames.size(), 1F);
+<a class="jxr_linenumber" name="L153" href="#L153">153</a>         <strong class="jxr_keyword">for</strong> (String each : storageUnitNames) {
+<a class="jxr_linenumber" name="L154" href="#L154">154</a>             DataSource dataSource = aggregatedDataSourceMap.get(each);
+<a class="jxr_linenumber" name="L155" href="#L155">155</a>             Map&lt;String, Collection&lt;String&gt;&gt; schemaTableNames = SingleTableDataNodeLoader.loadSchemaTableNames(database.getName(), storageUnitDatabaseTypes.get(each),
+<a class="jxr_linenumber" name="L156" href="#L156">156</a>                     dataSource, each, Collections.emptySet(), Collections.emptySet());
+<a class="jxr_linenumber" name="L157" href="#L157">157</a>             <strong class="jxr_keyword">if</strong> (!schemaTableNames.isEmpty()) {
+<a class="jxr_linenumber" name="L158" href="#L158">158</a>                 result.put(each, schemaTableNames);
+<a class="jxr_linenumber" name="L159" href="#L159">159</a>             }
+<a class="jxr_linenumber" name="L160" href="#L160">160</a>         }
+<a class="jxr_linenumber" name="L161" href="#L161">161</a>         <strong class="jxr_keyword">return</strong> result;
+<a class="jxr_linenumber" name="L162" href="#L162">162</a>     }
+<a class="jxr_linenumber" name="L163" href="#L163">163</a>     
+<a class="jxr_linenumber" name="L164" href="#L164">164</a>     <strong class="jxr_keyword">private</strong> Map&lt;String, DatabaseType&gt; getStorageUnitDatabaseTypes(<strong class="jxr_keyword">final</strong> Collection&lt;String&gt; storageUnitNames, <strong class="jxr_keyword">final</strong> Map&lt;String, DataSource&gt; aggregatedDataSourceMap) {
+<a class="jxr_linenumber" name="L165" href="#L165">165</a>         Map&lt;String, DatabaseType&gt; result = <strong class="jxr_keyword">new</strong> LinkedHashMap&lt;&gt;(storageUnitNames.size(), 1F);
+<a class="jxr_linenumber" name="L166" href="#L166">166</a>         <strong class="jxr_keyword">for</strong> (String each : storageUnitNames) {
+<a class="jxr_linenumber" name="L167" href="#L167">167</a>             result.put(each, DatabaseTypeEngine.getStorageType(aggregatedDataSourceMap.get(each)));
+<a class="jxr_linenumber" name="L168" href="#L168">168</a>         }
+<a class="jxr_linenumber" name="L169" href="#L169">169</a>         <strong class="jxr_keyword">return</strong> result;
 <a class="jxr_linenumber" name="L170" href="#L170">170</a>     }
 <a class="jxr_linenumber" name="L171" href="#L171">171</a>     
 <a class="jxr_linenumber" name="L172" href="#L172">172</a>     @Override

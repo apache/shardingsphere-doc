@@ -165,84 +165,93 @@
 <a class="jxr_linenumber" name="L157" href="#L157">157</a>     <strong class="jxr_keyword">private</strong> Collection&lt;Map&lt;String, Object&gt;&gt; getForeignKeys(<strong class="jxr_keyword">final</strong> Long tid) {
 <a class="jxr_linenumber" name="L158" href="#L158">158</a>         Collection&lt;Map&lt;String, Object&gt;&gt; result = templateExecutor.executeByTemplate(Collections.singletonMap(<span class="jxr_string">"tid"</span>, tid), <span class="jxr_string">"component/foreign_key/%s/properties.ftl"</span>);
 <a class="jxr_linenumber" name="L159" href="#L159">159</a>         <strong class="jxr_keyword">for</strong> (Map&lt;String, Object&gt; each : result) {
-<a class="jxr_linenumber" name="L160" href="#L160">160</a>             Collection&lt;Map&lt;String, Object&gt;&gt; columns = <strong class="jxr_keyword">new</strong> LinkedList&lt;&gt;();
-<a class="jxr_linenumber" name="L161" href="#L161">161</a>             Set&lt;String&gt; cols = <strong class="jxr_keyword">new</strong> HashSet&lt;&gt;();
-<a class="jxr_linenumber" name="L162" href="#L162">162</a>             <strong class="jxr_keyword">for</strong> (Map&lt;String, Object&gt; col : getForeignKeysCols(each)) {
-<a class="jxr_linenumber" name="L163" href="#L163">163</a>                 Map&lt;String, Object&gt; foreignKeysRef = <strong class="jxr_keyword">new</strong> HashMap&lt;&gt;(4, 1F);
-<a class="jxr_linenumber" name="L164" href="#L164">164</a>                 foreignKeysRef.put(<span class="jxr_string">"local_column"</span>, col.get(<span class="jxr_string">"conattname"</span>));
-<a class="jxr_linenumber" name="L165" href="#L165">165</a>                 foreignKeysRef.put(<span class="jxr_string">"references"</span>, each.get(<span class="jxr_string">"confrelid"</span>));
-<a class="jxr_linenumber" name="L166" href="#L166">166</a>                 foreignKeysRef.put(<span class="jxr_string">"referenced"</span>, col.get(<span class="jxr_string">"confattname"</span>));
-<a class="jxr_linenumber" name="L167" href="#L167">167</a>                 foreignKeysRef.put(<span class="jxr_string">"references_table_name"</span>, each.get(<span class="jxr_string">"refnsp"</span>) + <span class="jxr_string">"."</span> + each.get(<span class="jxr_string">"reftab"</span>));
-<a class="jxr_linenumber" name="L168" href="#L168">168</a>                 columns.add(foreignKeysRef);
-<a class="jxr_linenumber" name="L169" href="#L169">169</a>                 cols.add((String) col.get(<span class="jxr_string">"conattname"</span>));
-<a class="jxr_linenumber" name="L170" href="#L170">170</a>             }
-<a class="jxr_linenumber" name="L171" href="#L171">171</a>             setRemoteName(each, columns);
-<a class="jxr_linenumber" name="L172" href="#L172">172</a>             Optional&lt;String&gt; coveringIndex = searchCoveringIndex(tid, cols);
-<a class="jxr_linenumber" name="L173" href="#L173">173</a>             each.put(<span class="jxr_string">"coveringindex"</span>, coveringIndex.orElse(<strong class="jxr_keyword">null</strong>));
-<a class="jxr_linenumber" name="L174" href="#L174">174</a>             each.put(<span class="jxr_string">"autoindex"</span>, !coveringIndex.isPresent());
-<a class="jxr_linenumber" name="L175" href="#L175">175</a>             each.put(<span class="jxr_string">"hasindex"</span>, coveringIndex.isPresent());
-<a class="jxr_linenumber" name="L176" href="#L176">176</a>             each.put(<span class="jxr_string">"columns"</span>, columns);
-<a class="jxr_linenumber" name="L177" href="#L177">177</a>         }
-<a class="jxr_linenumber" name="L178" href="#L178">178</a>         <strong class="jxr_keyword">return</strong> result;
-<a class="jxr_linenumber" name="L179" href="#L179">179</a>     }
-<a class="jxr_linenumber" name="L180" href="#L180">180</a>     
-<a class="jxr_linenumber" name="L181" href="#L181">181</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> setRemoteName(<strong class="jxr_keyword">final</strong> Map&lt;String, Object&gt; foreignKey, <strong class="jxr_keyword">final</strong> Collection&lt;Map&lt;String, Object&gt;&gt; columns) {
-<a class="jxr_linenumber" name="L182" href="#L182">182</a>         Map&lt;String, Object&gt; parents = templateExecutor.executeByTemplateForSingleRow(
-<a class="jxr_linenumber" name="L183" href="#L183">183</a>                 Collections.singletonMap(<span class="jxr_string">"tid"</span>, columns.iterator().next().get(<span class="jxr_string">"references"</span>)), <span class="jxr_string">"component/foreign_key/%s/get_parent.ftl"</span>);
-<a class="jxr_linenumber" name="L184" href="#L184">184</a>         foreignKey.put(<span class="jxr_string">"remote_schema"</span>, parents.get(<span class="jxr_string">"schema"</span>));
-<a class="jxr_linenumber" name="L185" href="#L185">185</a>         foreignKey.put(<span class="jxr_string">"remote_table"</span>, parents.get(<span class="jxr_string">"table"</span>));
-<a class="jxr_linenumber" name="L186" href="#L186">186</a>     }
-<a class="jxr_linenumber" name="L187" href="#L187">187</a>     
-<a class="jxr_linenumber" name="L188" href="#L188">188</a>     <strong class="jxr_keyword">private</strong> Collection&lt;Map&lt;String, Object&gt;&gt; getForeignKeysCols(<strong class="jxr_keyword">final</strong> Map&lt;String, Object&gt; foreignKeyProps) {
-<a class="jxr_linenumber" name="L189" href="#L189">189</a>         <strong class="jxr_keyword">return</strong> templateExecutor.executeByTemplate(Collections.singletonMap(<span class="jxr_string">"cid"</span>, foreignKeyProps.get(<span class="jxr_string">"oid"</span>)), <span class="jxr_string">"component/foreign_key/%s/get_constraint_cols.ftl"</span>);
-<a class="jxr_linenumber" name="L190" href="#L190">190</a>     }
-<a class="jxr_linenumber" name="L191" href="#L191">191</a>     
-<a class="jxr_linenumber" name="L192" href="#L192">192</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">boolean</strong> isPartitionAndConstraintInherited(<strong class="jxr_keyword">final</strong> Map&lt;String, Object&gt; constraint, <strong class="jxr_keyword">final</strong> Map&lt;String, Object&gt; context) {
-<a class="jxr_linenumber" name="L193" href="#L193">193</a>         <strong class="jxr_keyword">return</strong> context.containsKey(<span class="jxr_string">"relispartition"</span>) &amp;&amp; (<strong class="jxr_keyword">boolean</strong>) context.get(<span class="jxr_string">"relispartition"</span>) &amp;&amp; constraint.containsKey(<span class="jxr_string">"conislocal"</span>) &amp;&amp; (<strong class="jxr_keyword">boolean</strong>) constraint.get(<span class="jxr_string">"conislocal"</span>);
+<a class="jxr_linenumber" name="L160" href="#L160">160</a>             appendForeignKeyProperties(tid, each);
+<a class="jxr_linenumber" name="L161" href="#L161">161</a>         }
+<a class="jxr_linenumber" name="L162" href="#L162">162</a>         <strong class="jxr_keyword">return</strong> result;
+<a class="jxr_linenumber" name="L163" href="#L163">163</a>     }
+<a class="jxr_linenumber" name="L164" href="#L164">164</a>     
+<a class="jxr_linenumber" name="L165" href="#L165">165</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> appendForeignKeyProperties(<strong class="jxr_keyword">final</strong> Long tid, <strong class="jxr_keyword">final</strong> Map&lt;String, Object&gt; foreignKey) {
+<a class="jxr_linenumber" name="L166" href="#L166">166</a>         Collection&lt;Map&lt;String, Object&gt;&gt; columns = <strong class="jxr_keyword">new</strong> LinkedList&lt;&gt;();
+<a class="jxr_linenumber" name="L167" href="#L167">167</a>         Set&lt;String&gt; cols = <strong class="jxr_keyword">new</strong> HashSet&lt;&gt;();
+<a class="jxr_linenumber" name="L168" href="#L168">168</a>         <strong class="jxr_keyword">for</strong> (Map&lt;String, Object&gt; each : getForeignKeysCols(foreignKey)) {
+<a class="jxr_linenumber" name="L169" href="#L169">169</a>             Map&lt;String, Object&gt; foreignKeysRef = <strong class="jxr_keyword">new</strong> HashMap&lt;&gt;(4, 1F);
+<a class="jxr_linenumber" name="L170" href="#L170">170</a>             foreignKeysRef.put(<span class="jxr_string">"local_column"</span>, each.get(<span class="jxr_string">"conattname"</span>));
+<a class="jxr_linenumber" name="L171" href="#L171">171</a>             foreignKeysRef.put(<span class="jxr_string">"references"</span>, foreignKey.get(<span class="jxr_string">"confrelid"</span>));
+<a class="jxr_linenumber" name="L172" href="#L172">172</a>             foreignKeysRef.put(<span class="jxr_string">"referenced"</span>, each.get(<span class="jxr_string">"confattname"</span>));
+<a class="jxr_linenumber" name="L173" href="#L173">173</a>             foreignKeysRef.put(<span class="jxr_string">"references_table_name"</span>, foreignKey.get(<span class="jxr_string">"refnsp"</span>) + <span class="jxr_string">"."</span> + foreignKey.get(<span class="jxr_string">"reftab"</span>));
+<a class="jxr_linenumber" name="L174" href="#L174">174</a>             columns.add(foreignKeysRef);
+<a class="jxr_linenumber" name="L175" href="#L175">175</a>             cols.add((String) each.get(<span class="jxr_string">"conattname"</span>));
+<a class="jxr_linenumber" name="L176" href="#L176">176</a>         }
+<a class="jxr_linenumber" name="L177" href="#L177">177</a>         setRemoteName(foreignKey, columns);
+<a class="jxr_linenumber" name="L178" href="#L178">178</a>         Optional&lt;String&gt; coveringIndex = searchCoveringIndex(tid, cols);
+<a class="jxr_linenumber" name="L179" href="#L179">179</a>         foreignKey.put(<span class="jxr_string">"coveringindex"</span>, coveringIndex.orElse(<strong class="jxr_keyword">null</strong>));
+<a class="jxr_linenumber" name="L180" href="#L180">180</a>         foreignKey.put(<span class="jxr_string">"autoindex"</span>, !coveringIndex.isPresent());
+<a class="jxr_linenumber" name="L181" href="#L181">181</a>         foreignKey.put(<span class="jxr_string">"hasindex"</span>, coveringIndex.isPresent());
+<a class="jxr_linenumber" name="L182" href="#L182">182</a>         foreignKey.put(<span class="jxr_string">"columns"</span>, columns);
+<a class="jxr_linenumber" name="L183" href="#L183">183</a>     }
+<a class="jxr_linenumber" name="L184" href="#L184">184</a>     
+<a class="jxr_linenumber" name="L185" href="#L185">185</a>     <strong class="jxr_keyword">private</strong> Collection&lt;Map&lt;String, Object&gt;&gt; getForeignKeysCols(<strong class="jxr_keyword">final</strong> Map&lt;String, Object&gt; foreignKeyProps) {
+<a class="jxr_linenumber" name="L186" href="#L186">186</a>         <strong class="jxr_keyword">return</strong> templateExecutor.executeByTemplate(Collections.singletonMap(<span class="jxr_string">"cid"</span>, foreignKeyProps.get(<span class="jxr_string">"oid"</span>)), <span class="jxr_string">"component/foreign_key/%s/get_constraint_cols.ftl"</span>);
+<a class="jxr_linenumber" name="L187" href="#L187">187</a>     }
+<a class="jxr_linenumber" name="L188" href="#L188">188</a>     
+<a class="jxr_linenumber" name="L189" href="#L189">189</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> setRemoteName(<strong class="jxr_keyword">final</strong> Map&lt;String, Object&gt; foreignKey, <strong class="jxr_keyword">final</strong> Collection&lt;Map&lt;String, Object&gt;&gt; columns) {
+<a class="jxr_linenumber" name="L190" href="#L190">190</a>         Map&lt;String, Object&gt; parents = templateExecutor.executeByTemplateForSingleRow(
+<a class="jxr_linenumber" name="L191" href="#L191">191</a>                 Collections.singletonMap(<span class="jxr_string">"tid"</span>, columns.iterator().next().get(<span class="jxr_string">"references"</span>)), <span class="jxr_string">"component/foreign_key/%s/get_parent.ftl"</span>);
+<a class="jxr_linenumber" name="L192" href="#L192">192</a>         foreignKey.put(<span class="jxr_string">"remote_schema"</span>, parents.get(<span class="jxr_string">"schema"</span>));
+<a class="jxr_linenumber" name="L193" href="#L193">193</a>         foreignKey.put(<span class="jxr_string">"remote_table"</span>, parents.get(<span class="jxr_string">"table"</span>));
 <a class="jxr_linenumber" name="L194" href="#L194">194</a>     }
 <a class="jxr_linenumber" name="L195" href="#L195">195</a>     
-<a class="jxr_linenumber" name="L196" href="#L196">196</a>     <strong class="jxr_keyword">private</strong> Optional&lt;String&gt; searchCoveringIndex(<strong class="jxr_keyword">final</strong> Long tid, <strong class="jxr_keyword">final</strong> Set&lt;String&gt; cols) {
-<a class="jxr_linenumber" name="L197" href="#L197">197</a>         <strong class="jxr_keyword">for</strong> (Map&lt;String, Object&gt; each : templateExecutor.executeByTemplate(Collections.singletonMap(<span class="jxr_string">"tid"</span>, tid), <span class="jxr_string">"component/foreign_key/%s/get_constraints.ftl"</span>)) {
-<a class="jxr_linenumber" name="L198" href="#L198">198</a>             Map&lt;String, Object&gt; map = <strong class="jxr_keyword">new</strong> HashMap&lt;&gt;(2, 1F);
-<a class="jxr_linenumber" name="L199" href="#L199">199</a>             map.put(<span class="jxr_string">"cid"</span>, each.get(<span class="jxr_string">"oid"</span>));
-<a class="jxr_linenumber" name="L200" href="#L200">200</a>             map.put(<span class="jxr_string">"colcnt"</span>, each.get(<span class="jxr_string">"col_count"</span>));
-<a class="jxr_linenumber" name="L201" href="#L201">201</a>             Collection&lt;Map&lt;String, Object&gt;&gt; rows = templateExecutor.executeByTemplate(map, <span class="jxr_string">"component/foreign_key/%s/get_cols.ftl"</span>);
-<a class="jxr_linenumber" name="L202" href="#L202">202</a>             Set&lt;String&gt; indexCols = <strong class="jxr_keyword">new</strong> HashSet&lt;&gt;(rows.size(), 1F);
-<a class="jxr_linenumber" name="L203" href="#L203">203</a>             <strong class="jxr_keyword">for</strong> (Map&lt;String, Object&gt; row : rows) {
-<a class="jxr_linenumber" name="L204" href="#L204">204</a>                 indexCols.add(strip(row.get(<span class="jxr_string">"column"</span>).toString()));
-<a class="jxr_linenumber" name="L205" href="#L205">205</a>             }
-<a class="jxr_linenumber" name="L206" href="#L206">206</a>             <strong class="jxr_keyword">if</strong> (isSame(indexCols, cols)) {
-<a class="jxr_linenumber" name="L207" href="#L207">207</a>                 <strong class="jxr_keyword">return</strong> Optional.of((String) each.get(<span class="jxr_string">"idxname"</span>));
-<a class="jxr_linenumber" name="L208" href="#L208">208</a>             }
-<a class="jxr_linenumber" name="L209" href="#L209">209</a>         }
-<a class="jxr_linenumber" name="L210" href="#L210">210</a>         <strong class="jxr_keyword">return</strong> Optional.empty();
-<a class="jxr_linenumber" name="L211" href="#L211">211</a>     }
-<a class="jxr_linenumber" name="L212" href="#L212">212</a>     
-<a class="jxr_linenumber" name="L213" href="#L213">213</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">boolean</strong> isSame(<strong class="jxr_keyword">final</strong> Set&lt;String&gt; indexCols, <strong class="jxr_keyword">final</strong> Set&lt;String&gt; cols) {
-<a class="jxr_linenumber" name="L214" href="#L214">214</a>         Set&lt;String&gt; copyIndexCols = <strong class="jxr_keyword">new</strong> HashSet&lt;&gt;(indexCols);
-<a class="jxr_linenumber" name="L215" href="#L215">215</a>         Set&lt;String&gt; copyCols = <strong class="jxr_keyword">new</strong> HashSet&lt;&gt;(cols);
-<a class="jxr_linenumber" name="L216" href="#L216">216</a>         copyIndexCols.removeAll(copyCols);
-<a class="jxr_linenumber" name="L217" href="#L217">217</a>         <strong class="jxr_keyword">if</strong> (copyIndexCols.isEmpty()) {
-<a class="jxr_linenumber" name="L218" href="#L218">218</a>             cols.removeAll(indexCols);
-<a class="jxr_linenumber" name="L219" href="#L219">219</a>             <strong class="jxr_keyword">return</strong> cols.isEmpty();
-<a class="jxr_linenumber" name="L220" href="#L220">220</a>         }
-<a class="jxr_linenumber" name="L221" href="#L221">221</a>         <strong class="jxr_keyword">return</strong> false;
-<a class="jxr_linenumber" name="L222" href="#L222">222</a>     }
-<a class="jxr_linenumber" name="L223" href="#L223">223</a>     
-<a class="jxr_linenumber" name="L224" href="#L224">224</a>     <strong class="jxr_keyword">private</strong> String strip(<strong class="jxr_keyword">final</strong> String column) {
-<a class="jxr_linenumber" name="L225" href="#L225">225</a>         <strong class="jxr_keyword">if</strong> (column.startsWith(<span class="jxr_string">"\&quot;"</span>)) {
-<a class="jxr_linenumber" name="L226" href="#L226">226</a>             <strong class="jxr_keyword">return</strong> column.substring(1);
-<a class="jxr_linenumber" name="L227" href="#L227">227</a>         }
-<a class="jxr_linenumber" name="L228" href="#L228">228</a>         <strong class="jxr_keyword">if</strong> (column.endsWith(<span class="jxr_string">"\&quot;"</span>)) {
-<a class="jxr_linenumber" name="L229" href="#L229">229</a>             <strong class="jxr_keyword">return</strong> column.substring(0, column.length() - 1);
-<a class="jxr_linenumber" name="L230" href="#L230">230</a>         }
-<a class="jxr_linenumber" name="L231" href="#L231">231</a>         <strong class="jxr_keyword">return</strong> column;
-<a class="jxr_linenumber" name="L232" href="#L232">232</a>     }
-<a class="jxr_linenumber" name="L233" href="#L233">233</a>     
-<a class="jxr_linenumber" name="L234" href="#L234">234</a>     <strong class="jxr_keyword">private</strong> Collection&lt;Map&lt;String, Object&gt;&gt; getCheckConstraints(<strong class="jxr_keyword">final</strong> Long tid) {
-<a class="jxr_linenumber" name="L235" href="#L235">235</a>         <strong class="jxr_keyword">return</strong> templateExecutor.executeByTemplate(Collections.singletonMap(<span class="jxr_string">"tid"</span>, tid), <span class="jxr_string">"component/check_constraint/%s/properties.ftl"</span>);
-<a class="jxr_linenumber" name="L236" href="#L236">236</a>     }
-<a class="jxr_linenumber" name="L237" href="#L237">237</a> }
+<a class="jxr_linenumber" name="L196" href="#L196">196</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">boolean</strong> isPartitionAndConstraintInherited(<strong class="jxr_keyword">final</strong> Map&lt;String, Object&gt; constraint, <strong class="jxr_keyword">final</strong> Map&lt;String, Object&gt; context) {
+<a class="jxr_linenumber" name="L197" href="#L197">197</a>         <strong class="jxr_keyword">return</strong> context.containsKey(<span class="jxr_string">"relispartition"</span>) &amp;&amp; (<strong class="jxr_keyword">boolean</strong>) context.get(<span class="jxr_string">"relispartition"</span>) &amp;&amp; constraint.containsKey(<span class="jxr_string">"conislocal"</span>) &amp;&amp; (<strong class="jxr_keyword">boolean</strong>) constraint.get(<span class="jxr_string">"conislocal"</span>);
+<a class="jxr_linenumber" name="L198" href="#L198">198</a>     }
+<a class="jxr_linenumber" name="L199" href="#L199">199</a>     
+<a class="jxr_linenumber" name="L200" href="#L200">200</a>     <strong class="jxr_keyword">private</strong> Optional&lt;String&gt; searchCoveringIndex(<strong class="jxr_keyword">final</strong> Long tid, <strong class="jxr_keyword">final</strong> Set&lt;String&gt; cols) {
+<a class="jxr_linenumber" name="L201" href="#L201">201</a>         <strong class="jxr_keyword">for</strong> (Map&lt;String, Object&gt; each : templateExecutor.executeByTemplate(Collections.singletonMap(<span class="jxr_string">"tid"</span>, tid), <span class="jxr_string">"component/foreign_key/%s/get_constraints.ftl"</span>)) {
+<a class="jxr_linenumber" name="L202" href="#L202">202</a>             Map&lt;String, Object&gt; map = <strong class="jxr_keyword">new</strong> HashMap&lt;&gt;(2, 1F);
+<a class="jxr_linenumber" name="L203" href="#L203">203</a>             map.put(<span class="jxr_string">"cid"</span>, each.get(<span class="jxr_string">"oid"</span>));
+<a class="jxr_linenumber" name="L204" href="#L204">204</a>             map.put(<span class="jxr_string">"colcnt"</span>, each.get(<span class="jxr_string">"col_count"</span>));
+<a class="jxr_linenumber" name="L205" href="#L205">205</a>             Collection&lt;Map&lt;String, Object&gt;&gt; rows = templateExecutor.executeByTemplate(map, <span class="jxr_string">"component/foreign_key/%s/get_cols.ftl"</span>);
+<a class="jxr_linenumber" name="L206" href="#L206">206</a>             Set&lt;String&gt; indexCols = getIndexColumns(rows);
+<a class="jxr_linenumber" name="L207" href="#L207">207</a>             <strong class="jxr_keyword">if</strong> (isSame(indexCols, cols)) {
+<a class="jxr_linenumber" name="L208" href="#L208">208</a>                 <strong class="jxr_keyword">return</strong> Optional.of((String) each.get(<span class="jxr_string">"idxname"</span>));
+<a class="jxr_linenumber" name="L209" href="#L209">209</a>             }
+<a class="jxr_linenumber" name="L210" href="#L210">210</a>         }
+<a class="jxr_linenumber" name="L211" href="#L211">211</a>         <strong class="jxr_keyword">return</strong> Optional.empty();
+<a class="jxr_linenumber" name="L212" href="#L212">212</a>     }
+<a class="jxr_linenumber" name="L213" href="#L213">213</a>     
+<a class="jxr_linenumber" name="L214" href="#L214">214</a>     <strong class="jxr_keyword">private</strong> Set&lt;String&gt; getIndexColumns(<strong class="jxr_keyword">final</strong> Collection&lt;Map&lt;String, Object&gt;&gt; rows) {
+<a class="jxr_linenumber" name="L215" href="#L215">215</a>         Set&lt;String&gt; result = <strong class="jxr_keyword">new</strong> HashSet&lt;&gt;(rows.size(), 1F);
+<a class="jxr_linenumber" name="L216" href="#L216">216</a>         <strong class="jxr_keyword">for</strong> (Map&lt;String, Object&gt; each : rows) {
+<a class="jxr_linenumber" name="L217" href="#L217">217</a>             result.add(strip(each.get(<span class="jxr_string">"column"</span>).toString()));
+<a class="jxr_linenumber" name="L218" href="#L218">218</a>         }
+<a class="jxr_linenumber" name="L219" href="#L219">219</a>         <strong class="jxr_keyword">return</strong> result;
+<a class="jxr_linenumber" name="L220" href="#L220">220</a>     }
+<a class="jxr_linenumber" name="L221" href="#L221">221</a>     
+<a class="jxr_linenumber" name="L222" href="#L222">222</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">boolean</strong> isSame(<strong class="jxr_keyword">final</strong> Set&lt;String&gt; indexCols, <strong class="jxr_keyword">final</strong> Set&lt;String&gt; cols) {
+<a class="jxr_linenumber" name="L223" href="#L223">223</a>         Set&lt;String&gt; copyIndexCols = <strong class="jxr_keyword">new</strong> HashSet&lt;&gt;(indexCols);
+<a class="jxr_linenumber" name="L224" href="#L224">224</a>         Set&lt;String&gt; copyCols = <strong class="jxr_keyword">new</strong> HashSet&lt;&gt;(cols);
+<a class="jxr_linenumber" name="L225" href="#L225">225</a>         copyIndexCols.removeAll(copyCols);
+<a class="jxr_linenumber" name="L226" href="#L226">226</a>         <strong class="jxr_keyword">if</strong> (copyIndexCols.isEmpty()) {
+<a class="jxr_linenumber" name="L227" href="#L227">227</a>             cols.removeAll(indexCols);
+<a class="jxr_linenumber" name="L228" href="#L228">228</a>             <strong class="jxr_keyword">return</strong> cols.isEmpty();
+<a class="jxr_linenumber" name="L229" href="#L229">229</a>         }
+<a class="jxr_linenumber" name="L230" href="#L230">230</a>         <strong class="jxr_keyword">return</strong> false;
+<a class="jxr_linenumber" name="L231" href="#L231">231</a>     }
+<a class="jxr_linenumber" name="L232" href="#L232">232</a>     
+<a class="jxr_linenumber" name="L233" href="#L233">233</a>     <strong class="jxr_keyword">private</strong> String strip(<strong class="jxr_keyword">final</strong> String column) {
+<a class="jxr_linenumber" name="L234" href="#L234">234</a>         <strong class="jxr_keyword">if</strong> (column.startsWith(<span class="jxr_string">"\&quot;"</span>)) {
+<a class="jxr_linenumber" name="L235" href="#L235">235</a>             <strong class="jxr_keyword">return</strong> column.substring(1);
+<a class="jxr_linenumber" name="L236" href="#L236">236</a>         }
+<a class="jxr_linenumber" name="L237" href="#L237">237</a>         <strong class="jxr_keyword">if</strong> (column.endsWith(<span class="jxr_string">"\&quot;"</span>)) {
+<a class="jxr_linenumber" name="L238" href="#L238">238</a>             <strong class="jxr_keyword">return</strong> column.substring(0, column.length() - 1);
+<a class="jxr_linenumber" name="L239" href="#L239">239</a>         }
+<a class="jxr_linenumber" name="L240" href="#L240">240</a>         <strong class="jxr_keyword">return</strong> column;
+<a class="jxr_linenumber" name="L241" href="#L241">241</a>     }
+<a class="jxr_linenumber" name="L242" href="#L242">242</a>     
+<a class="jxr_linenumber" name="L243" href="#L243">243</a>     <strong class="jxr_keyword">private</strong> Collection&lt;Map&lt;String, Object&gt;&gt; getCheckConstraints(<strong class="jxr_keyword">final</strong> Long tid) {
+<a class="jxr_linenumber" name="L244" href="#L244">244</a>         <strong class="jxr_keyword">return</strong> templateExecutor.executeByTemplate(Collections.singletonMap(<span class="jxr_string">"tid"</span>, tid), <span class="jxr_string">"component/check_constraint/%s/properties.ftl"</span>);
+<a class="jxr_linenumber" name="L245" href="#L245">245</a>     }
+<a class="jxr_linenumber" name="L246" href="#L246">246</a> }
 </pre>
 <hr/>
 <div id="footer">Copyright &#169; 2026 <a href="https://www.apache.org/">The Apache Software Foundation</a>. All rights reserved.</div>

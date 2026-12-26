@@ -432,37 +432,41 @@
 <a class="jxr_linenumber" name="L424" href="#L424">424</a>                 postConnectionCreationMethodInvocationRecorder.replay(connection);
 <a class="jxr_linenumber" name="L425" href="#L425">425</a>                 result.add(connection);
 <a class="jxr_linenumber" name="L426" href="#L426">426</a>             } <strong class="jxr_keyword">catch</strong> (<strong class="jxr_keyword">final</strong> SQLException ex) {
-<a class="jxr_linenumber" name="L427" href="#L427">427</a>                 <strong class="jxr_keyword">for</strong> (Connection each : result) {
-<a class="jxr_linenumber" name="L428" href="#L428">428</a>                     each.close();
-<a class="jxr_linenumber" name="L429" href="#L429">429</a>                 }
-<a class="jxr_linenumber" name="L430" href="#L430">430</a>                 <strong class="jxr_keyword">throw</strong> <strong class="jxr_keyword">new</strong> <a name="OverallConnectionNotEnoughException" href="../../../../../../../org/apache/shardingsphere/infra/exception/kernel/connection/OverallConnectionNotEnoughException.html#OverallConnectionNotEnoughException">OverallConnectionNotEnoughException</a>(connectionSize, result.size(), ex).toSQLException();
-<a class="jxr_linenumber" name="L431" href="#L431">431</a>             }
-<a class="jxr_linenumber" name="L432" href="#L432">432</a>         }
-<a class="jxr_linenumber" name="L433" href="#L433">433</a>         <strong class="jxr_keyword">return</strong> result;
-<a class="jxr_linenumber" name="L434" href="#L434">434</a>     }
-<a class="jxr_linenumber" name="L435" href="#L435">435</a>     
-<a class="jxr_linenumber" name="L436" href="#L436">436</a>     <strong class="jxr_keyword">private</strong> Connection createConnection(<strong class="jxr_keyword">final</strong> String databaseName, <strong class="jxr_keyword">final</strong> String dataSourceName, <strong class="jxr_keyword">final</strong> DataSource dataSource,
-<a class="jxr_linenumber" name="L437" href="#L437">437</a>                                         <strong class="jxr_keyword">final</strong> <a name="TransactionConnectionContext" href="../../../../../../../org/apache/shardingsphere/infra/session/connection/transaction/TransactionConnectionContext.html#TransactionConnectionContext">TransactionConnectionContext</a> transactionConnectionContext) <strong class="jxr_keyword">throws</strong> SQLException {
-<a class="jxr_linenumber" name="L438" href="#L438">438</a>         Optional&lt;Connection&gt; connectionInTransaction = getConnectionTransaction().getConnection(
-<a class="jxr_linenumber" name="L439" href="#L439">439</a>                 databaseName, dataSourceName, transactionConnectionContext, preTransactionMethodInvocationRecorder::replay);
-<a class="jxr_linenumber" name="L440" href="#L440">440</a>         <strong class="jxr_keyword">if</strong> (connectionInTransaction.isPresent()) {
-<a class="jxr_linenumber" name="L441" href="#L441">441</a>             <strong class="jxr_keyword">return</strong> connectionInTransaction.get();
-<a class="jxr_linenumber" name="L442" href="#L442">442</a>         }
-<a class="jxr_linenumber" name="L443" href="#L443">443</a>         Connection result = dataSource.getConnection();
-<a class="jxr_linenumber" name="L444" href="#L444">444</a>         <strong class="jxr_keyword">try</strong> {
-<a class="jxr_linenumber" name="L445" href="#L445">445</a>             preTransactionMethodInvocationRecorder.replay(result);
-<a class="jxr_linenumber" name="L446" href="#L446">446</a>         } <strong class="jxr_keyword">catch</strong> (<strong class="jxr_keyword">final</strong> SQLException ex) {
-<a class="jxr_linenumber" name="L447" href="#L447">447</a>             result.close();
-<a class="jxr_linenumber" name="L448" href="#L448">448</a>             <strong class="jxr_keyword">throw</strong> ex;
-<a class="jxr_linenumber" name="L449" href="#L449">449</a>         }
-<a class="jxr_linenumber" name="L450" href="#L450">450</a>         <strong class="jxr_keyword">return</strong> result;
-<a class="jxr_linenumber" name="L451" href="#L451">451</a>     }
-<a class="jxr_linenumber" name="L452" href="#L452">452</a>     
-<a class="jxr_linenumber" name="L453" href="#L453">453</a>     @Override
-<a class="jxr_linenumber" name="L454" href="#L454">454</a>     <strong class="jxr_keyword">public</strong> <strong class="jxr_keyword">void</strong> close() <strong class="jxr_keyword">throws</strong> SQLException {
-<a class="jxr_linenumber" name="L455" href="#L455">455</a>         clearCachedConnections();
-<a class="jxr_linenumber" name="L456" href="#L456">456</a>     }
-<a class="jxr_linenumber" name="L457" href="#L457">457</a> }
+<a class="jxr_linenumber" name="L427" href="#L427">427</a>                 closeCreatedConnections(result);
+<a class="jxr_linenumber" name="L428" href="#L428">428</a>                 <strong class="jxr_keyword">throw</strong> <strong class="jxr_keyword">new</strong> <a name="OverallConnectionNotEnoughException" href="../../../../../../../org/apache/shardingsphere/infra/exception/kernel/connection/OverallConnectionNotEnoughException.html#OverallConnectionNotEnoughException">OverallConnectionNotEnoughException</a>(connectionSize, result.size(), ex).toSQLException();
+<a class="jxr_linenumber" name="L429" href="#L429">429</a>             }
+<a class="jxr_linenumber" name="L430" href="#L430">430</a>         }
+<a class="jxr_linenumber" name="L431" href="#L431">431</a>         <strong class="jxr_keyword">return</strong> result;
+<a class="jxr_linenumber" name="L432" href="#L432">432</a>     }
+<a class="jxr_linenumber" name="L433" href="#L433">433</a>     
+<a class="jxr_linenumber" name="L434" href="#L434">434</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> closeCreatedConnections(<strong class="jxr_keyword">final</strong> Collection&lt;Connection&gt; connections) <strong class="jxr_keyword">throws</strong> SQLException {
+<a class="jxr_linenumber" name="L435" href="#L435">435</a>         <strong class="jxr_keyword">for</strong> (Connection each : connections) {
+<a class="jxr_linenumber" name="L436" href="#L436">436</a>             each.close();
+<a class="jxr_linenumber" name="L437" href="#L437">437</a>         }
+<a class="jxr_linenumber" name="L438" href="#L438">438</a>     }
+<a class="jxr_linenumber" name="L439" href="#L439">439</a>     
+<a class="jxr_linenumber" name="L440" href="#L440">440</a>     <strong class="jxr_keyword">private</strong> Connection createConnection(<strong class="jxr_keyword">final</strong> String databaseName, <strong class="jxr_keyword">final</strong> String dataSourceName, <strong class="jxr_keyword">final</strong> DataSource dataSource,
+<a class="jxr_linenumber" name="L441" href="#L441">441</a>                                         <strong class="jxr_keyword">final</strong> <a name="TransactionConnectionContext" href="../../../../../../../org/apache/shardingsphere/infra/session/connection/transaction/TransactionConnectionContext.html#TransactionConnectionContext">TransactionConnectionContext</a> transactionConnectionContext) <strong class="jxr_keyword">throws</strong> SQLException {
+<a class="jxr_linenumber" name="L442" href="#L442">442</a>         Optional&lt;Connection&gt; connectionInTransaction = getConnectionTransaction().getConnection(
+<a class="jxr_linenumber" name="L443" href="#L443">443</a>                 databaseName, dataSourceName, transactionConnectionContext, preTransactionMethodInvocationRecorder::replay);
+<a class="jxr_linenumber" name="L444" href="#L444">444</a>         <strong class="jxr_keyword">if</strong> (connectionInTransaction.isPresent()) {
+<a class="jxr_linenumber" name="L445" href="#L445">445</a>             <strong class="jxr_keyword">return</strong> connectionInTransaction.get();
+<a class="jxr_linenumber" name="L446" href="#L446">446</a>         }
+<a class="jxr_linenumber" name="L447" href="#L447">447</a>         Connection result = dataSource.getConnection();
+<a class="jxr_linenumber" name="L448" href="#L448">448</a>         <strong class="jxr_keyword">try</strong> {
+<a class="jxr_linenumber" name="L449" href="#L449">449</a>             preTransactionMethodInvocationRecorder.replay(result);
+<a class="jxr_linenumber" name="L450" href="#L450">450</a>         } <strong class="jxr_keyword">catch</strong> (<strong class="jxr_keyword">final</strong> SQLException ex) {
+<a class="jxr_linenumber" name="L451" href="#L451">451</a>             result.close();
+<a class="jxr_linenumber" name="L452" href="#L452">452</a>             <strong class="jxr_keyword">throw</strong> ex;
+<a class="jxr_linenumber" name="L453" href="#L453">453</a>         }
+<a class="jxr_linenumber" name="L454" href="#L454">454</a>         <strong class="jxr_keyword">return</strong> result;
+<a class="jxr_linenumber" name="L455" href="#L455">455</a>     }
+<a class="jxr_linenumber" name="L456" href="#L456">456</a>     
+<a class="jxr_linenumber" name="L457" href="#L457">457</a>     @Override
+<a class="jxr_linenumber" name="L458" href="#L458">458</a>     <strong class="jxr_keyword">public</strong> <strong class="jxr_keyword">void</strong> close() <strong class="jxr_keyword">throws</strong> SQLException {
+<a class="jxr_linenumber" name="L459" href="#L459">459</a>         clearCachedConnections();
+<a class="jxr_linenumber" name="L460" href="#L460">460</a>     }
+<a class="jxr_linenumber" name="L461" href="#L461">461</a> }
 </pre>
 <hr/>
 <div id="footer">Copyright &#169; 2026 <a href="https://www.apache.org/">The Apache Software Foundation</a>. All rights reserved.</div>

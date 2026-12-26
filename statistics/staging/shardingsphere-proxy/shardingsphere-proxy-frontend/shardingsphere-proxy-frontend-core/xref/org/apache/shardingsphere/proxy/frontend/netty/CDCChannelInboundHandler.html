@@ -172,77 +172,76 @@
 <a class="jxr_linenumber" name="L164" href="#L164">164</a>                 .orElseThrow(() -&gt; <strong class="jxr_keyword">new</strong> CDCExceptionWrapper(requestId, <strong class="jxr_keyword">new</strong> MissingRequiredRuleException(<span class="jxr_string">"authority"</span>)));
 <a class="jxr_linenumber" name="L165" href="#L165">165</a>         ShardingSpherePrivileges privileges = authorityRule.findPrivileges(grantee)
 <a class="jxr_linenumber" name="L166" href="#L166">166</a>                 .orElseThrow(() -&gt; <strong class="jxr_keyword">new</strong> CDCExceptionWrapper(requestId, <strong class="jxr_keyword">new</strong> AccessDeniedException(grantee.getUsername(), grantee.getHostname(), false)));
-<a class="jxr_linenumber" name="L167" href="#L167">167</a>         ShardingSpherePreconditions.checkState(privileges.hasPrivileges(currentDatabase),
-<a class="jxr_linenumber" name="L168" href="#L168">168</a>                 () -&gt; <strong class="jxr_keyword">new</strong> CDCExceptionWrapper(requestId, <strong class="jxr_keyword">new</strong> UnknownDatabaseException(currentDatabase)));
-<a class="jxr_linenumber" name="L169" href="#L169">169</a>     }
-<a class="jxr_linenumber" name="L170" href="#L170">170</a>     
-<a class="jxr_linenumber" name="L171" href="#L171">171</a>     <strong class="jxr_keyword">private</strong> String getHostAddress(<strong class="jxr_keyword">final</strong> ChannelHandlerContext context) {
-<a class="jxr_linenumber" name="L172" href="#L172">172</a>         SocketAddress socketAddress = context.channel().remoteAddress();
-<a class="jxr_linenumber" name="L173" href="#L173">173</a>         <strong class="jxr_keyword">return</strong> socketAddress instanceof InetSocketAddress ? ((InetSocketAddress) socketAddress).getAddress().getHostAddress() : socketAddress.toString();
-<a class="jxr_linenumber" name="L174" href="#L174">174</a>     }
-<a class="jxr_linenumber" name="L175" href="#L175">175</a>     
-<a class="jxr_linenumber" name="L176" href="#L176">176</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> processStreamDataRequest(<strong class="jxr_keyword">final</strong> ChannelHandlerContext ctx, <strong class="jxr_keyword">final</strong> CDCRequest request, <strong class="jxr_keyword">final</strong> CDCConnectionContext connectionContext) {
-<a class="jxr_linenumber" name="L177" href="#L177">177</a>         <strong class="jxr_keyword">if</strong> (!request.hasStreamDataRequestBody()) {
-<a class="jxr_linenumber" name="L178" href="#L178">178</a>             <strong class="jxr_keyword">throw</strong> <strong class="jxr_keyword">new</strong> CDCExceptionWrapper(request.getRequestId(), <strong class="jxr_keyword">new</strong> PipelineInvalidParameterException(<span class="jxr_string">"Stream data request body is empty"</span>));
-<a class="jxr_linenumber" name="L179" href="#L179">179</a>         }
-<a class="jxr_linenumber" name="L180" href="#L180">180</a>         StreamDataRequestBody requestBody = request.getStreamDataRequestBody();
-<a class="jxr_linenumber" name="L181" href="#L181">181</a>         <strong class="jxr_keyword">if</strong> (requestBody.getDatabase().isEmpty()) {
-<a class="jxr_linenumber" name="L182" href="#L182">182</a>             <strong class="jxr_keyword">throw</strong> <strong class="jxr_keyword">new</strong> CDCExceptionWrapper(request.getRequestId(), <strong class="jxr_keyword">new</strong> PipelineInvalidParameterException(<span class="jxr_string">"Database is empty"</span>));
-<a class="jxr_linenumber" name="L183" href="#L183">183</a>         }
-<a class="jxr_linenumber" name="L184" href="#L184">184</a>         <strong class="jxr_keyword">if</strong> (requestBody.getSourceSchemaTableList().isEmpty()) {
-<a class="jxr_linenumber" name="L185" href="#L185">185</a>             <strong class="jxr_keyword">throw</strong> <strong class="jxr_keyword">new</strong> CDCExceptionWrapper(request.getRequestId(), <strong class="jxr_keyword">new</strong> PipelineInvalidParameterException(<span class="jxr_string">"Source schema table is empty"</span>));
-<a class="jxr_linenumber" name="L186" href="#L186">186</a>         }
-<a class="jxr_linenumber" name="L187" href="#L187">187</a>         checkPrivileges(request.getRequestId(), connectionContext.getCurrentUser().getGrantee(), requestBody.getDatabase());
-<a class="jxr_linenumber" name="L188" href="#L188">188</a>         CDCResponse response = backendHandler.streamData(request.getRequestId(), requestBody, connectionContext, ctx.channel());
-<a class="jxr_linenumber" name="L189" href="#L189">189</a>         ctx.writeAndFlush(response);
-<a class="jxr_linenumber" name="L190" href="#L190">190</a>     }
-<a class="jxr_linenumber" name="L191" href="#L191">191</a>     
-<a class="jxr_linenumber" name="L192" href="#L192">192</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> processAckStreamingRequest(<strong class="jxr_keyword">final</strong> CDCRequest request) {
-<a class="jxr_linenumber" name="L193" href="#L193">193</a>         <strong class="jxr_keyword">if</strong> (!request.hasAckStreamingRequestBody()) {
-<a class="jxr_linenumber" name="L194" href="#L194">194</a>             <strong class="jxr_keyword">throw</strong> <strong class="jxr_keyword">new</strong> CDCExceptionWrapper(request.getRequestId(), <strong class="jxr_keyword">new</strong> PipelineInvalidParameterException(<span class="jxr_string">"Ack request body is empty"</span>));
-<a class="jxr_linenumber" name="L195" href="#L195">195</a>         }
-<a class="jxr_linenumber" name="L196" href="#L196">196</a>         AckStreamingRequestBody requestBody = request.getAckStreamingRequestBody();
-<a class="jxr_linenumber" name="L197" href="#L197">197</a>         <strong class="jxr_keyword">if</strong> (requestBody.getAckId().isEmpty()) {
-<a class="jxr_linenumber" name="L198" href="#L198">198</a>             <strong class="jxr_keyword">throw</strong> <strong class="jxr_keyword">new</strong> CDCExceptionWrapper(request.getRequestId(), <strong class="jxr_keyword">new</strong> PipelineInvalidParameterException(<span class="jxr_string">"Ack request is empty"</span>));
-<a class="jxr_linenumber" name="L199" href="#L199">199</a>         }
-<a class="jxr_linenumber" name="L200" href="#L200">200</a>         backendHandler.processAck(requestBody);
-<a class="jxr_linenumber" name="L201" href="#L201">201</a>     }
-<a class="jxr_linenumber" name="L202" href="#L202">202</a>     
-<a class="jxr_linenumber" name="L203" href="#L203">203</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> processStartStreamingRequest(<strong class="jxr_keyword">final</strong> ChannelHandlerContext ctx, <strong class="jxr_keyword">final</strong> CDCRequest request, <strong class="jxr_keyword">final</strong> CDCConnectionContext connectionContext) {
-<a class="jxr_linenumber" name="L204" href="#L204">204</a>         <strong class="jxr_keyword">if</strong> (!request.hasStartStreamingRequestBody()) {
-<a class="jxr_linenumber" name="L205" href="#L205">205</a>             <strong class="jxr_keyword">throw</strong> <strong class="jxr_keyword">new</strong> CDCExceptionWrapper(request.getRequestId(), <strong class="jxr_keyword">new</strong> PipelineInvalidParameterException(<span class="jxr_string">"Start streaming request body is empty"</span>));
-<a class="jxr_linenumber" name="L206" href="#L206">206</a>         }
-<a class="jxr_linenumber" name="L207" href="#L207">207</a>         StartStreamingRequestBody requestBody = request.getStartStreamingRequestBody();
-<a class="jxr_linenumber" name="L208" href="#L208">208</a>         <strong class="jxr_keyword">if</strong> (requestBody.getStreamingId().isEmpty()) {
-<a class="jxr_linenumber" name="L209" href="#L209">209</a>             <strong class="jxr_keyword">throw</strong> <strong class="jxr_keyword">new</strong> CDCExceptionWrapper(request.getRequestId(), <strong class="jxr_keyword">new</strong> PipelineInvalidParameterException(<span class="jxr_string">"Streaming id is empty"</span>));
-<a class="jxr_linenumber" name="L210" href="#L210">210</a>         }
-<a class="jxr_linenumber" name="L211" href="#L211">211</a>         String database = backendHandler.getDatabaseNameByJobId(requestBody.getStreamingId());
-<a class="jxr_linenumber" name="L212" href="#L212">212</a>         checkPrivileges(request.getRequestId(), connectionContext.getCurrentUser().getGrantee(), database);
-<a class="jxr_linenumber" name="L213" href="#L213">213</a>         backendHandler.startStreaming(requestBody.getStreamingId(), connectionContext, ctx.channel());
-<a class="jxr_linenumber" name="L214" href="#L214">214</a>         ctx.writeAndFlush(CDCResponseUtils.succeed(request.getRequestId()));
-<a class="jxr_linenumber" name="L215" href="#L215">215</a>     }
-<a class="jxr_linenumber" name="L216" href="#L216">216</a>     
-<a class="jxr_linenumber" name="L217" href="#L217">217</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> processStopStreamingRequest(<strong class="jxr_keyword">final</strong> ChannelHandlerContext ctx, <strong class="jxr_keyword">final</strong> CDCRequest request, <strong class="jxr_keyword">final</strong> CDCConnectionContext connectionContext) {
-<a class="jxr_linenumber" name="L218" href="#L218">218</a>         StopStreamingRequestBody requestBody = request.getStopStreamingRequestBody();
-<a class="jxr_linenumber" name="L219" href="#L219">219</a>         String database = backendHandler.getDatabaseNameByJobId(requestBody.getStreamingId());
-<a class="jxr_linenumber" name="L220" href="#L220">220</a>         checkPrivileges(request.getRequestId(), connectionContext.getCurrentUser().getGrantee(), database);
-<a class="jxr_linenumber" name="L221" href="#L221">221</a>         backendHandler.stopStreaming(requestBody.getStreamingId(), ctx.channel().id());
-<a class="jxr_linenumber" name="L222" href="#L222">222</a>         <strong class="jxr_keyword">if</strong> (Objects.equals(connectionContext.getJobId(), requestBody.getStreamingId())) {
-<a class="jxr_linenumber" name="L223" href="#L223">223</a>             connectionContext.setJobId(<strong class="jxr_keyword">null</strong>);
-<a class="jxr_linenumber" name="L224" href="#L224">224</a>         }
-<a class="jxr_linenumber" name="L225" href="#L225">225</a>         ctx.writeAndFlush(CDCResponseUtils.succeed(request.getRequestId()));
-<a class="jxr_linenumber" name="L226" href="#L226">226</a>     }
-<a class="jxr_linenumber" name="L227" href="#L227">227</a>     
-<a class="jxr_linenumber" name="L228" href="#L228">228</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> processDropStreamingRequest(<strong class="jxr_keyword">final</strong> ChannelHandlerContext ctx, <strong class="jxr_keyword">final</strong> CDCRequest request, <strong class="jxr_keyword">final</strong> CDCConnectionContext connectionContext) {
-<a class="jxr_linenumber" name="L229" href="#L229">229</a>         DropStreamingRequestBody requestBody = request.getDropStreamingRequestBody();
-<a class="jxr_linenumber" name="L230" href="#L230">230</a>         checkPrivileges(request.getRequestId(), connectionContext.getCurrentUser().getGrantee(), backendHandler.getDatabaseNameByJobId(requestBody.getStreamingId()));
-<a class="jxr_linenumber" name="L231" href="#L231">231</a>         backendHandler.dropStreaming(requestBody.getStreamingId());
-<a class="jxr_linenumber" name="L232" href="#L232">232</a>         <strong class="jxr_keyword">if</strong> (Objects.equals(connectionContext.getJobId(), requestBody.getStreamingId())) {
-<a class="jxr_linenumber" name="L233" href="#L233">233</a>             connectionContext.setJobId(<strong class="jxr_keyword">null</strong>);
-<a class="jxr_linenumber" name="L234" href="#L234">234</a>         }
-<a class="jxr_linenumber" name="L235" href="#L235">235</a>         ctx.writeAndFlush(CDCResponseUtils.succeed(request.getRequestId()));
-<a class="jxr_linenumber" name="L236" href="#L236">236</a>     }
-<a class="jxr_linenumber" name="L237" href="#L237">237</a> }
+<a class="jxr_linenumber" name="L167" href="#L167">167</a>         ShardingSpherePreconditions.checkState(privileges.hasPrivileges(currentDatabase), () -&gt; <strong class="jxr_keyword">new</strong> CDCExceptionWrapper(requestId, <strong class="jxr_keyword">new</strong> UnknownDatabaseException(currentDatabase)));
+<a class="jxr_linenumber" name="L168" href="#L168">168</a>     }
+<a class="jxr_linenumber" name="L169" href="#L169">169</a>     
+<a class="jxr_linenumber" name="L170" href="#L170">170</a>     <strong class="jxr_keyword">private</strong> String getHostAddress(<strong class="jxr_keyword">final</strong> ChannelHandlerContext context) {
+<a class="jxr_linenumber" name="L171" href="#L171">171</a>         SocketAddress socketAddress = context.channel().remoteAddress();
+<a class="jxr_linenumber" name="L172" href="#L172">172</a>         <strong class="jxr_keyword">return</strong> socketAddress instanceof InetSocketAddress ? ((InetSocketAddress) socketAddress).getAddress().getHostAddress() : socketAddress.toString();
+<a class="jxr_linenumber" name="L173" href="#L173">173</a>     }
+<a class="jxr_linenumber" name="L174" href="#L174">174</a>     
+<a class="jxr_linenumber" name="L175" href="#L175">175</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> processStreamDataRequest(<strong class="jxr_keyword">final</strong> ChannelHandlerContext ctx, <strong class="jxr_keyword">final</strong> CDCRequest request, <strong class="jxr_keyword">final</strong> CDCConnectionContext connectionContext) {
+<a class="jxr_linenumber" name="L176" href="#L176">176</a>         <strong class="jxr_keyword">if</strong> (!request.hasStreamDataRequestBody()) {
+<a class="jxr_linenumber" name="L177" href="#L177">177</a>             <strong class="jxr_keyword">throw</strong> <strong class="jxr_keyword">new</strong> CDCExceptionWrapper(request.getRequestId(), <strong class="jxr_keyword">new</strong> PipelineInvalidParameterException(<span class="jxr_string">"Stream data request body is empty"</span>));
+<a class="jxr_linenumber" name="L178" href="#L178">178</a>         }
+<a class="jxr_linenumber" name="L179" href="#L179">179</a>         StreamDataRequestBody requestBody = request.getStreamDataRequestBody();
+<a class="jxr_linenumber" name="L180" href="#L180">180</a>         <strong class="jxr_keyword">if</strong> (requestBody.getDatabase().isEmpty()) {
+<a class="jxr_linenumber" name="L181" href="#L181">181</a>             <strong class="jxr_keyword">throw</strong> <strong class="jxr_keyword">new</strong> CDCExceptionWrapper(request.getRequestId(), <strong class="jxr_keyword">new</strong> PipelineInvalidParameterException(<span class="jxr_string">"Database is empty"</span>));
+<a class="jxr_linenumber" name="L182" href="#L182">182</a>         }
+<a class="jxr_linenumber" name="L183" href="#L183">183</a>         <strong class="jxr_keyword">if</strong> (requestBody.getSourceSchemaTableList().isEmpty()) {
+<a class="jxr_linenumber" name="L184" href="#L184">184</a>             <strong class="jxr_keyword">throw</strong> <strong class="jxr_keyword">new</strong> CDCExceptionWrapper(request.getRequestId(), <strong class="jxr_keyword">new</strong> PipelineInvalidParameterException(<span class="jxr_string">"Source schema table is empty"</span>));
+<a class="jxr_linenumber" name="L185" href="#L185">185</a>         }
+<a class="jxr_linenumber" name="L186" href="#L186">186</a>         checkPrivileges(request.getRequestId(), connectionContext.getCurrentUser().getGrantee(), requestBody.getDatabase());
+<a class="jxr_linenumber" name="L187" href="#L187">187</a>         CDCResponse response = backendHandler.streamData(request.getRequestId(), requestBody, connectionContext, ctx.channel());
+<a class="jxr_linenumber" name="L188" href="#L188">188</a>         ctx.writeAndFlush(response);
+<a class="jxr_linenumber" name="L189" href="#L189">189</a>     }
+<a class="jxr_linenumber" name="L190" href="#L190">190</a>     
+<a class="jxr_linenumber" name="L191" href="#L191">191</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> processAckStreamingRequest(<strong class="jxr_keyword">final</strong> CDCRequest request) {
+<a class="jxr_linenumber" name="L192" href="#L192">192</a>         <strong class="jxr_keyword">if</strong> (!request.hasAckStreamingRequestBody()) {
+<a class="jxr_linenumber" name="L193" href="#L193">193</a>             <strong class="jxr_keyword">throw</strong> <strong class="jxr_keyword">new</strong> CDCExceptionWrapper(request.getRequestId(), <strong class="jxr_keyword">new</strong> PipelineInvalidParameterException(<span class="jxr_string">"Ack request body is empty"</span>));
+<a class="jxr_linenumber" name="L194" href="#L194">194</a>         }
+<a class="jxr_linenumber" name="L195" href="#L195">195</a>         AckStreamingRequestBody requestBody = request.getAckStreamingRequestBody();
+<a class="jxr_linenumber" name="L196" href="#L196">196</a>         <strong class="jxr_keyword">if</strong> (requestBody.getAckId().isEmpty()) {
+<a class="jxr_linenumber" name="L197" href="#L197">197</a>             <strong class="jxr_keyword">throw</strong> <strong class="jxr_keyword">new</strong> CDCExceptionWrapper(request.getRequestId(), <strong class="jxr_keyword">new</strong> PipelineInvalidParameterException(<span class="jxr_string">"Ack request is empty"</span>));
+<a class="jxr_linenumber" name="L198" href="#L198">198</a>         }
+<a class="jxr_linenumber" name="L199" href="#L199">199</a>         backendHandler.processAck(requestBody);
+<a class="jxr_linenumber" name="L200" href="#L200">200</a>     }
+<a class="jxr_linenumber" name="L201" href="#L201">201</a>     
+<a class="jxr_linenumber" name="L202" href="#L202">202</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> processStartStreamingRequest(<strong class="jxr_keyword">final</strong> ChannelHandlerContext ctx, <strong class="jxr_keyword">final</strong> CDCRequest request, <strong class="jxr_keyword">final</strong> CDCConnectionContext connectionContext) {
+<a class="jxr_linenumber" name="L203" href="#L203">203</a>         <strong class="jxr_keyword">if</strong> (!request.hasStartStreamingRequestBody()) {
+<a class="jxr_linenumber" name="L204" href="#L204">204</a>             <strong class="jxr_keyword">throw</strong> <strong class="jxr_keyword">new</strong> CDCExceptionWrapper(request.getRequestId(), <strong class="jxr_keyword">new</strong> PipelineInvalidParameterException(<span class="jxr_string">"Start streaming request body is empty"</span>));
+<a class="jxr_linenumber" name="L205" href="#L205">205</a>         }
+<a class="jxr_linenumber" name="L206" href="#L206">206</a>         StartStreamingRequestBody requestBody = request.getStartStreamingRequestBody();
+<a class="jxr_linenumber" name="L207" href="#L207">207</a>         <strong class="jxr_keyword">if</strong> (requestBody.getStreamingId().isEmpty()) {
+<a class="jxr_linenumber" name="L208" href="#L208">208</a>             <strong class="jxr_keyword">throw</strong> <strong class="jxr_keyword">new</strong> CDCExceptionWrapper(request.getRequestId(), <strong class="jxr_keyword">new</strong> PipelineInvalidParameterException(<span class="jxr_string">"Streaming id is empty"</span>));
+<a class="jxr_linenumber" name="L209" href="#L209">209</a>         }
+<a class="jxr_linenumber" name="L210" href="#L210">210</a>         String database = backendHandler.getDatabaseNameByJobId(requestBody.getStreamingId());
+<a class="jxr_linenumber" name="L211" href="#L211">211</a>         checkPrivileges(request.getRequestId(), connectionContext.getCurrentUser().getGrantee(), database);
+<a class="jxr_linenumber" name="L212" href="#L212">212</a>         backendHandler.startStreaming(requestBody.getStreamingId(), connectionContext, ctx.channel());
+<a class="jxr_linenumber" name="L213" href="#L213">213</a>         ctx.writeAndFlush(CDCResponseUtils.succeed(request.getRequestId()));
+<a class="jxr_linenumber" name="L214" href="#L214">214</a>     }
+<a class="jxr_linenumber" name="L215" href="#L215">215</a>     
+<a class="jxr_linenumber" name="L216" href="#L216">216</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> processStopStreamingRequest(<strong class="jxr_keyword">final</strong> ChannelHandlerContext ctx, <strong class="jxr_keyword">final</strong> CDCRequest request, <strong class="jxr_keyword">final</strong> CDCConnectionContext connectionContext) {
+<a class="jxr_linenumber" name="L217" href="#L217">217</a>         StopStreamingRequestBody requestBody = request.getStopStreamingRequestBody();
+<a class="jxr_linenumber" name="L218" href="#L218">218</a>         String database = backendHandler.getDatabaseNameByJobId(requestBody.getStreamingId());
+<a class="jxr_linenumber" name="L219" href="#L219">219</a>         checkPrivileges(request.getRequestId(), connectionContext.getCurrentUser().getGrantee(), database);
+<a class="jxr_linenumber" name="L220" href="#L220">220</a>         backendHandler.stopStreaming(requestBody.getStreamingId(), ctx.channel().id());
+<a class="jxr_linenumber" name="L221" href="#L221">221</a>         <strong class="jxr_keyword">if</strong> (Objects.equals(connectionContext.getJobId(), requestBody.getStreamingId())) {
+<a class="jxr_linenumber" name="L222" href="#L222">222</a>             connectionContext.setJobId(<strong class="jxr_keyword">null</strong>);
+<a class="jxr_linenumber" name="L223" href="#L223">223</a>         }
+<a class="jxr_linenumber" name="L224" href="#L224">224</a>         ctx.writeAndFlush(CDCResponseUtils.succeed(request.getRequestId()));
+<a class="jxr_linenumber" name="L225" href="#L225">225</a>     }
+<a class="jxr_linenumber" name="L226" href="#L226">226</a>     
+<a class="jxr_linenumber" name="L227" href="#L227">227</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> processDropStreamingRequest(<strong class="jxr_keyword">final</strong> ChannelHandlerContext ctx, <strong class="jxr_keyword">final</strong> CDCRequest request, <strong class="jxr_keyword">final</strong> CDCConnectionContext connectionContext) {
+<a class="jxr_linenumber" name="L228" href="#L228">228</a>         DropStreamingRequestBody requestBody = request.getDropStreamingRequestBody();
+<a class="jxr_linenumber" name="L229" href="#L229">229</a>         checkPrivileges(request.getRequestId(), connectionContext.getCurrentUser().getGrantee(), backendHandler.getDatabaseNameByJobId(requestBody.getStreamingId()));
+<a class="jxr_linenumber" name="L230" href="#L230">230</a>         backendHandler.dropStreaming(requestBody.getStreamingId());
+<a class="jxr_linenumber" name="L231" href="#L231">231</a>         <strong class="jxr_keyword">if</strong> (Objects.equals(connectionContext.getJobId(), requestBody.getStreamingId())) {
+<a class="jxr_linenumber" name="L232" href="#L232">232</a>             connectionContext.setJobId(<strong class="jxr_keyword">null</strong>);
+<a class="jxr_linenumber" name="L233" href="#L233">233</a>         }
+<a class="jxr_linenumber" name="L234" href="#L234">234</a>         ctx.writeAndFlush(CDCResponseUtils.succeed(request.getRequestId()));
+<a class="jxr_linenumber" name="L235" href="#L235">235</a>     }
+<a class="jxr_linenumber" name="L236" href="#L236">236</a> }
 </pre>
 <hr/>
 <div id="footer">Copyright &#169; 2026 <a href="https://www.apache.org/">The Apache Software Foundation</a>. All rights reserved.</div>

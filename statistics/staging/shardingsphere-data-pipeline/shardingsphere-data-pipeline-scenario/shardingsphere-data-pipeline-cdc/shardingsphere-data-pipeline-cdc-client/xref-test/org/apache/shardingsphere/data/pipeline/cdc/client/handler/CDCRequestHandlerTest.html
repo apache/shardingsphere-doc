@@ -157,62 +157,61 @@
 <a class="jxr_linenumber" name="L149" href="#L149">149</a>         connectionContext.getStatus().set(ClientConnectionStatus.NOT_LOGGED_IN);
 <a class="jxr_linenumber" name="L150" href="#L150">150</a>         ResponseFuture responseFuture = <strong class="jxr_keyword">new</strong> ResponseFuture(<span class="jxr_string">"foo_req"</span>, Type.STREAM_DATA);
 <a class="jxr_linenumber" name="L151" href="#L151">151</a>         connectionContext.getResponseFutureMap().put(<span class="jxr_string">"foo_req"</span>, responseFuture);
-<a class="jxr_linenumber" name="L152" href="#L152">152</a>         CDCResponse response = CDCResponse.newBuilder()
-<a class="jxr_linenumber" name="L153" href="#L153">153</a>                 .setRequestId(<span class="jxr_string">"foo_req"</span>).setStatus(Status.SUCCEED).setStreamDataResult(StreamDataResult.newBuilder().setStreamingId(<span class="jxr_string">"stream_1"</span>).build()).build();
-<a class="jxr_linenumber" name="L154" href="#L154">154</a>         handler.channelRead(mockChannelHandlerContext(mockChannel(connectionContext)), response);
-<a class="jxr_linenumber" name="L155" href="#L155">155</a>         assertTrue(connectionContext.getStreamingIds().contains(<span class="jxr_string">"stream_1"</span>));
-<a class="jxr_linenumber" name="L156" href="#L156">156</a>         assertThat(responseFuture.getResult(), is(<span class="jxr_string">"stream_1"</span>));
-<a class="jxr_linenumber" name="L157" href="#L157">157</a>         assertThat(responseFuture.waitResponseResult(500L, connectionContext).toString(), is(<span class="jxr_string">"stream_1"</span>));
-<a class="jxr_linenumber" name="L158" href="#L158">158</a>     }
-<a class="jxr_linenumber" name="L159" href="#L159">159</a>     
-<a class="jxr_linenumber" name="L160" href="#L160">160</a>     @Test
-<a class="jxr_linenumber" name="L161" href="#L161">161</a>     <strong class="jxr_keyword">void</strong> assertHandleDataRecordResult() {
-<a class="jxr_linenumber" name="L162" href="#L162">162</a>         Channel channel = mockChannel(<strong class="jxr_keyword">new</strong> ClientConnectionContext());
-<a class="jxr_linenumber" name="L163" href="#L163">163</a>         DataRecordResult recordResult = DataRecordResult.newBuilder().setAckId(<span class="jxr_string">"ack_1"</span>).addRecord(Record.newBuilder().build()).build();
-<a class="jxr_linenumber" name="L164" href="#L164">164</a>         List&lt;Record&gt; expectedRecords = recordResult.getRecordList();
-<a class="jxr_linenumber" name="L165" href="#L165">165</a>         handler.channelRead(mockChannelHandlerContext(channel), CDCResponse.newBuilder().setRequestId(<span class="jxr_string">"foo_req"</span>).setStatus(Status.SUCCEED).setDataRecordResult(recordResult).build());
-<a class="jxr_linenumber" name="L166" href="#L166">166</a>         verify(consumer).accept(expectedRecords);
-<a class="jxr_linenumber" name="L167" href="#L167">167</a>         assertThat(expectedRecords.size(), is(1));
-<a class="jxr_linenumber" name="L168" href="#L168">168</a>         ArgumentCaptor&lt;CDCRequest&gt; requestCaptor = ArgumentCaptor.forClass(CDCRequest.<strong class="jxr_keyword">class</strong>);
-<a class="jxr_linenumber" name="L169" href="#L169">169</a>         verify(channel).writeAndFlush(requestCaptor.capture());
-<a class="jxr_linenumber" name="L170" href="#L170">170</a>         CDCRequest ackRequest = requestCaptor.getValue();
-<a class="jxr_linenumber" name="L171" href="#L171">171</a>         assertThat(ackRequest.getType(), is(Type.ACK_STREAMING));
-<a class="jxr_linenumber" name="L172" href="#L172">172</a>         assertThat(ackRequest.getAckStreamingRequestBody().getAckId(), is(<span class="jxr_string">"ack_1"</span>));
-<a class="jxr_linenumber" name="L173" href="#L173">173</a>     }
-<a class="jxr_linenumber" name="L174" href="#L174">174</a>     
-<a class="jxr_linenumber" name="L175" href="#L175">175</a>     @Test
-<a class="jxr_linenumber" name="L176" href="#L176">176</a>     <strong class="jxr_keyword">void</strong> assertHandleSucceedWithoutPayload() {
-<a class="jxr_linenumber" name="L177" href="#L177">177</a>         ClientConnectionContext connectionContext = <strong class="jxr_keyword">new</strong> ClientConnectionContext();
-<a class="jxr_linenumber" name="L178" href="#L178">178</a>         ResponseFuture responseFuture = <strong class="jxr_keyword">new</strong> ResponseFuture(<span class="jxr_string">"foo_req"</span>, Type.DROP_STREAMING);
-<a class="jxr_linenumber" name="L179" href="#L179">179</a>         connectionContext.getResponseFutureMap().put(<span class="jxr_string">"foo_req"</span>, responseFuture);
-<a class="jxr_linenumber" name="L180" href="#L180">180</a>         handler.channelRead(mockChannelHandlerContext(mockChannel(connectionContext)), CDCResponse.newBuilder().setRequestId(<span class="jxr_string">"foo_req"</span>).setStatus(Status.SUCCEED).build());
-<a class="jxr_linenumber" name="L181" href="#L181">181</a>         assertDoesNotThrow(() -&gt; responseFuture.waitResponseResult(500L, connectionContext));
-<a class="jxr_linenumber" name="L182" href="#L182">182</a>     }
-<a class="jxr_linenumber" name="L183" href="#L183">183</a>     
-<a class="jxr_linenumber" name="L184" href="#L184">184</a>     @Test
-<a class="jxr_linenumber" name="L185" href="#L185">185</a>     <strong class="jxr_keyword">void</strong> assertExceptionCaughtDelegates() {
-<a class="jxr_linenumber" name="L186" href="#L186">186</a>         ChannelHandlerContext ctx = mock(ChannelHandlerContext.<strong class="jxr_keyword">class</strong>);
-<a class="jxr_linenumber" name="L187" href="#L187">187</a>         RuntimeException expectedCause = <strong class="jxr_keyword">new</strong> RuntimeException(<span class="jxr_string">"mock"</span>);
-<a class="jxr_linenumber" name="L188" href="#L188">188</a>         handler.exceptionCaught(ctx, expectedCause);
-<a class="jxr_linenumber" name="L189" href="#L189">189</a>         verify(exceptionHandler).handleException(ctx, expectedCause);
-<a class="jxr_linenumber" name="L190" href="#L190">190</a>     }
-<a class="jxr_linenumber" name="L191" href="#L191">191</a>     
-<a class="jxr_linenumber" name="L192" href="#L192">192</a>     <strong class="jxr_keyword">private</strong> Channel mockChannel(<strong class="jxr_keyword">final</strong> ClientConnectionContext context) {
-<a class="jxr_linenumber" name="L193" href="#L193">193</a>         Channel result = mock(Channel.<strong class="jxr_keyword">class</strong>);
-<a class="jxr_linenumber" name="L194" href="#L194">194</a>         AttributeMap attributeMap = <strong class="jxr_keyword">new</strong> DefaultAttributeMap();
-<a class="jxr_linenumber" name="L195" href="#L195">195</a>         when(result.attr(ClientConnectionContext.CONTEXT_KEY)).thenAnswer(invocation -&gt; attributeMap.attr(invocation.getArgument(0)));
-<a class="jxr_linenumber" name="L196" href="#L196">196</a>         result.attr(ClientConnectionContext.CONTEXT_KEY).set(context);
-<a class="jxr_linenumber" name="L197" href="#L197">197</a>         when(result.writeAndFlush(any())).thenReturn(mock(ChannelFuture.<strong class="jxr_keyword">class</strong>));
-<a class="jxr_linenumber" name="L198" href="#L198">198</a>         <strong class="jxr_keyword">return</strong> result;
-<a class="jxr_linenumber" name="L199" href="#L199">199</a>     }
-<a class="jxr_linenumber" name="L200" href="#L200">200</a>     
-<a class="jxr_linenumber" name="L201" href="#L201">201</a>     <strong class="jxr_keyword">private</strong> ChannelHandlerContext mockChannelHandlerContext(<strong class="jxr_keyword">final</strong> Channel channel) {
-<a class="jxr_linenumber" name="L202" href="#L202">202</a>         ChannelHandlerContext result = mock(ChannelHandlerContext.<strong class="jxr_keyword">class</strong>);
-<a class="jxr_linenumber" name="L203" href="#L203">203</a>         when(result.channel()).thenReturn(channel);
-<a class="jxr_linenumber" name="L204" href="#L204">204</a>         when(result.fireChannelInactive()).thenReturn(result);
-<a class="jxr_linenumber" name="L205" href="#L205">205</a>         <strong class="jxr_keyword">return</strong> result;
-<a class="jxr_linenumber" name="L206" href="#L206">206</a>     }
-<a class="jxr_linenumber" name="L207" href="#L207">207</a> }
+<a class="jxr_linenumber" name="L152" href="#L152">152</a>         CDCResponse response = CDCResponse.newBuilder().setRequestId(<span class="jxr_string">"foo_req"</span>).setStatus(Status.SUCCEED).setStreamDataResult(StreamDataResult.newBuilder().setStreamingId(<span class="jxr_string">"stream_1"</span>).build()).build();
+<a class="jxr_linenumber" name="L153" href="#L153">153</a>         handler.channelRead(mockChannelHandlerContext(mockChannel(connectionContext)), response);
+<a class="jxr_linenumber" name="L154" href="#L154">154</a>         assertTrue(connectionContext.getStreamingIds().contains(<span class="jxr_string">"stream_1"</span>));
+<a class="jxr_linenumber" name="L155" href="#L155">155</a>         assertThat(responseFuture.getResult(), is(<span class="jxr_string">"stream_1"</span>));
+<a class="jxr_linenumber" name="L156" href="#L156">156</a>         assertThat(responseFuture.waitResponseResult(500L, connectionContext).toString(), is(<span class="jxr_string">"stream_1"</span>));
+<a class="jxr_linenumber" name="L157" href="#L157">157</a>     }
+<a class="jxr_linenumber" name="L158" href="#L158">158</a>     
+<a class="jxr_linenumber" name="L159" href="#L159">159</a>     @Test
+<a class="jxr_linenumber" name="L160" href="#L160">160</a>     <strong class="jxr_keyword">void</strong> assertHandleDataRecordResult() {
+<a class="jxr_linenumber" name="L161" href="#L161">161</a>         Channel channel = mockChannel(<strong class="jxr_keyword">new</strong> ClientConnectionContext());
+<a class="jxr_linenumber" name="L162" href="#L162">162</a>         DataRecordResult recordResult = DataRecordResult.newBuilder().setAckId(<span class="jxr_string">"ack_1"</span>).addRecord(Record.newBuilder().build()).build();
+<a class="jxr_linenumber" name="L163" href="#L163">163</a>         List&lt;Record&gt; expectedRecords = recordResult.getRecordList();
+<a class="jxr_linenumber" name="L164" href="#L164">164</a>         handler.channelRead(mockChannelHandlerContext(channel), CDCResponse.newBuilder().setRequestId(<span class="jxr_string">"foo_req"</span>).setStatus(Status.SUCCEED).setDataRecordResult(recordResult).build());
+<a class="jxr_linenumber" name="L165" href="#L165">165</a>         verify(consumer).accept(expectedRecords);
+<a class="jxr_linenumber" name="L166" href="#L166">166</a>         assertThat(expectedRecords.size(), is(1));
+<a class="jxr_linenumber" name="L167" href="#L167">167</a>         ArgumentCaptor&lt;CDCRequest&gt; requestCaptor = ArgumentCaptor.forClass(CDCRequest.<strong class="jxr_keyword">class</strong>);
+<a class="jxr_linenumber" name="L168" href="#L168">168</a>         verify(channel).writeAndFlush(requestCaptor.capture());
+<a class="jxr_linenumber" name="L169" href="#L169">169</a>         CDCRequest ackRequest = requestCaptor.getValue();
+<a class="jxr_linenumber" name="L170" href="#L170">170</a>         assertThat(ackRequest.getType(), is(Type.ACK_STREAMING));
+<a class="jxr_linenumber" name="L171" href="#L171">171</a>         assertThat(ackRequest.getAckStreamingRequestBody().getAckId(), is(<span class="jxr_string">"ack_1"</span>));
+<a class="jxr_linenumber" name="L172" href="#L172">172</a>     }
+<a class="jxr_linenumber" name="L173" href="#L173">173</a>     
+<a class="jxr_linenumber" name="L174" href="#L174">174</a>     @Test
+<a class="jxr_linenumber" name="L175" href="#L175">175</a>     <strong class="jxr_keyword">void</strong> assertHandleSucceedWithoutPayload() {
+<a class="jxr_linenumber" name="L176" href="#L176">176</a>         ClientConnectionContext connectionContext = <strong class="jxr_keyword">new</strong> ClientConnectionContext();
+<a class="jxr_linenumber" name="L177" href="#L177">177</a>         ResponseFuture responseFuture = <strong class="jxr_keyword">new</strong> ResponseFuture(<span class="jxr_string">"foo_req"</span>, Type.DROP_STREAMING);
+<a class="jxr_linenumber" name="L178" href="#L178">178</a>         connectionContext.getResponseFutureMap().put(<span class="jxr_string">"foo_req"</span>, responseFuture);
+<a class="jxr_linenumber" name="L179" href="#L179">179</a>         handler.channelRead(mockChannelHandlerContext(mockChannel(connectionContext)), CDCResponse.newBuilder().setRequestId(<span class="jxr_string">"foo_req"</span>).setStatus(Status.SUCCEED).build());
+<a class="jxr_linenumber" name="L180" href="#L180">180</a>         assertDoesNotThrow(() -&gt; responseFuture.waitResponseResult(500L, connectionContext));
+<a class="jxr_linenumber" name="L181" href="#L181">181</a>     }
+<a class="jxr_linenumber" name="L182" href="#L182">182</a>     
+<a class="jxr_linenumber" name="L183" href="#L183">183</a>     @Test
+<a class="jxr_linenumber" name="L184" href="#L184">184</a>     <strong class="jxr_keyword">void</strong> assertExceptionCaughtDelegates() {
+<a class="jxr_linenumber" name="L185" href="#L185">185</a>         ChannelHandlerContext ctx = mock(ChannelHandlerContext.<strong class="jxr_keyword">class</strong>);
+<a class="jxr_linenumber" name="L186" href="#L186">186</a>         RuntimeException expectedCause = <strong class="jxr_keyword">new</strong> RuntimeException(<span class="jxr_string">"mock"</span>);
+<a class="jxr_linenumber" name="L187" href="#L187">187</a>         handler.exceptionCaught(ctx, expectedCause);
+<a class="jxr_linenumber" name="L188" href="#L188">188</a>         verify(exceptionHandler).handleException(ctx, expectedCause);
+<a class="jxr_linenumber" name="L189" href="#L189">189</a>     }
+<a class="jxr_linenumber" name="L190" href="#L190">190</a>     
+<a class="jxr_linenumber" name="L191" href="#L191">191</a>     <strong class="jxr_keyword">private</strong> Channel mockChannel(<strong class="jxr_keyword">final</strong> ClientConnectionContext context) {
+<a class="jxr_linenumber" name="L192" href="#L192">192</a>         Channel result = mock(Channel.<strong class="jxr_keyword">class</strong>);
+<a class="jxr_linenumber" name="L193" href="#L193">193</a>         AttributeMap attributeMap = <strong class="jxr_keyword">new</strong> DefaultAttributeMap();
+<a class="jxr_linenumber" name="L194" href="#L194">194</a>         when(result.attr(ClientConnectionContext.CONTEXT_KEY)).thenAnswer(invocation -&gt; attributeMap.attr(invocation.getArgument(0)));
+<a class="jxr_linenumber" name="L195" href="#L195">195</a>         result.attr(ClientConnectionContext.CONTEXT_KEY).set(context);
+<a class="jxr_linenumber" name="L196" href="#L196">196</a>         when(result.writeAndFlush(any())).thenReturn(mock(ChannelFuture.<strong class="jxr_keyword">class</strong>));
+<a class="jxr_linenumber" name="L197" href="#L197">197</a>         <strong class="jxr_keyword">return</strong> result;
+<a class="jxr_linenumber" name="L198" href="#L198">198</a>     }
+<a class="jxr_linenumber" name="L199" href="#L199">199</a>     
+<a class="jxr_linenumber" name="L200" href="#L200">200</a>     <strong class="jxr_keyword">private</strong> ChannelHandlerContext mockChannelHandlerContext(<strong class="jxr_keyword">final</strong> Channel channel) {
+<a class="jxr_linenumber" name="L201" href="#L201">201</a>         ChannelHandlerContext result = mock(ChannelHandlerContext.<strong class="jxr_keyword">class</strong>);
+<a class="jxr_linenumber" name="L202" href="#L202">202</a>         when(result.channel()).thenReturn(channel);
+<a class="jxr_linenumber" name="L203" href="#L203">203</a>         when(result.fireChannelInactive()).thenReturn(result);
+<a class="jxr_linenumber" name="L204" href="#L204">204</a>         <strong class="jxr_keyword">return</strong> result;
+<a class="jxr_linenumber" name="L205" href="#L205">205</a>     }
+<a class="jxr_linenumber" name="L206" href="#L206">206</a> }
 </pre>
 <hr/>
 <div id="footer">Copyright &#169; 2026 <a href="https://www.apache.org/">The Apache Software Foundation</a>. All rights reserved.</div>

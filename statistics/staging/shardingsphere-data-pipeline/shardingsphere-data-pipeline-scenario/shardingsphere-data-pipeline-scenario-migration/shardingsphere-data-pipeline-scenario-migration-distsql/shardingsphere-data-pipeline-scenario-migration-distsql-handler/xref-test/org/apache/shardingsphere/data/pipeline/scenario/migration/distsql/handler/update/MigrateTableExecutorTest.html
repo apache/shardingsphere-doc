@@ -217,60 +217,58 @@
 <a class="jxr_linenumber" name="L209" href="#L209">209</a>     
 <a class="jxr_linenumber" name="L210" href="#L210">210</a>     @ParameterizedTest(name = <span class="jxr_string">"{0}"</span>)
 <a class="jxr_linenumber" name="L211" href="#L211">211</a>     @MethodSource(<span class="jxr_string">"provideTargetIdentifiers"</span>)
-<a class="jxr_linenumber" name="L212" href="#L212">212</a>     <strong class="jxr_keyword">void</strong> assertExecuteUpdateNormalizesTargetIdentifier(<strong class="jxr_keyword">final</strong> String name, <strong class="jxr_keyword">final</strong> IdentifierCasePolicySet policySet,
-<a class="jxr_linenumber" name="L213" href="#L213">213</a>                                                        <strong class="jxr_keyword">final</strong> IdentifierValue targetIdentifier, <strong class="jxr_keyword">final</strong> String expectedTableName) {
-<a class="jxr_linenumber" name="L214" href="#L214">214</a>         ShardingSphereDatabase targetDatabase = mock(ShardingSphereDatabase.<strong class="jxr_keyword">class</strong>);
-<a class="jxr_linenumber" name="L215" href="#L215">215</a>         when(contextManager.getMetaDataContexts().getMetaData().getDatabase(TARGET_DATABASE_NAME)).thenReturn(targetDatabase);
-<a class="jxr_linenumber" name="L216" href="#L216">216</a>         when(targetDatabase.getIdentifierContext()).thenReturn(<strong class="jxr_keyword">new</strong> DatabaseIdentifierContext(policySet));
-<a class="jxr_linenumber" name="L217" href="#L217">217</a>         MigrationSourceTargetSegment entry = <strong class="jxr_keyword">new</strong> MigrationSourceTargetSegment(<strong class="jxr_keyword">new</strong> IdentifierValue(SOURCE_DATABASE_NAME), <strong class="jxr_keyword">null</strong>,
-<a class="jxr_linenumber" name="L218" href="#L218">218</a>                 <strong class="jxr_keyword">new</strong> IdentifierValue(<span class="jxr_string">"source_table"</span>), targetIdentifier);
-<a class="jxr_linenumber" name="L219" href="#L219">219</a>         <strong class="jxr_keyword">try</strong> (
-<a class="jxr_linenumber" name="L220" href="#L220">220</a>                 MockedConstruction&lt;PipelineDataSourcePersistService&gt; ignored = mockConstruction(PipelineDataSourcePersistService.<strong class="jxr_keyword">class</strong>,
-<a class="jxr_linenumber" name="L221" href="#L221">221</a>                         (mock, context) -&gt; when(mock.load(any(PipelineContextKey.<strong class="jxr_keyword">class</strong>), eq(<span class="jxr_string">"MIGRATION"</span>))).thenReturn(Collections.emptyMap()));
-<a class="jxr_linenumber" name="L222" href="#L222">222</a>                 MockedStatic&lt;TypedSPILoader&gt; spiLoader = mockStatic(TypedSPILoader.<strong class="jxr_keyword">class</strong>, Answers.CALLS_REAL_METHODS)) {
-<a class="jxr_linenumber" name="L223" href="#L223">223</a>             spiLoader.when(() -&gt; TypedSPILoader.getService(TransmissionJobAPI.<strong class="jxr_keyword">class</strong>, <span class="jxr_string">"MIGRATION"</span>)).thenReturn(jobAPI);
-<a class="jxr_linenumber" name="L224" href="#L224">224</a>             executor.executeUpdate(<strong class="jxr_keyword">new</strong> MigrateTableStatement(TARGET_DATABASE_NAME, Collections.singleton(entry)), contextManager);
-<a class="jxr_linenumber" name="L225" href="#L225">225</a>             verify(jobAPI).schedule(any(PipelineContextKey.<strong class="jxr_keyword">class</strong>), entriesCaptor.capture(), eq(TARGET_DATABASE_NAME));
-<a class="jxr_linenumber" name="L226" href="#L226">226</a>             assertThat(entriesCaptor.getValue().iterator().next().getTargetTableName(), is(expectedTableName));
-<a class="jxr_linenumber" name="L227" href="#L227">227</a>             verify(database, never()).getIdentifierContext();
-<a class="jxr_linenumber" name="L228" href="#L228">228</a>         }
-<a class="jxr_linenumber" name="L229" href="#L229">229</a>     }
-<a class="jxr_linenumber" name="L230" href="#L230">230</a>     
-<a class="jxr_linenumber" name="L231" href="#L231">231</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">static</strong> Stream&lt;Arguments&gt; provideTargetIdentifiers() {
-<a class="jxr_linenumber" name="L232" href="#L232">232</a>         <strong class="jxr_keyword">return</strong> Stream.of(
-<a class="jxr_linenumber" name="L233" href="#L233">233</a>                 Arguments.of(<span class="jxr_string">"unquoted uppercase target"</span>, IdentifierCasePolicyFactory.newLowerCasePolicySet(), <strong class="jxr_keyword">new</strong> IdentifierValue(<span class="jxr_string">"T_ORDER"</span>), <span class="jxr_string">"t_order"</span>),
-<a class="jxr_linenumber" name="L234" href="#L234">234</a>                 Arguments.of(<span class="jxr_string">"quoted uppercase target"</span>, IdentifierCasePolicyFactory.newLowerCasePolicySet(), <strong class="jxr_keyword">new</strong> IdentifierValue(<span class="jxr_string">"T_ORDER"</span>, QuoteCharacter.QUOTE), <span class="jxr_string">"T_ORDER"</span>),
-<a class="jxr_linenumber" name="L235" href="#L235">235</a>                 Arguments.of(<span class="jxr_string">"quoted mixed-case target"</span>, IdentifierCasePolicyFactory.newLowerCasePolicySet(), <strong class="jxr_keyword">new</strong> IdentifierValue(<span class="jxr_string">"T_Order"</span>, QuoteCharacter.BACK_QUOTE), <span class="jxr_string">"T_Order"</span>),
-<a class="jxr_linenumber" name="L236" href="#L236">236</a>                 Arguments.of(<span class="jxr_string">"case-sensitive storage target"</span>, IdentifierCasePolicyFactory.newSensitivePolicySet(), <strong class="jxr_keyword">new</strong> IdentifierValue(<span class="jxr_string">"T_ORDER"</span>), <span class="jxr_string">"T_ORDER"</span>));
-<a class="jxr_linenumber" name="L237" href="#L237">237</a>     }
-<a class="jxr_linenumber" name="L238" href="#L238">238</a>     
-<a class="jxr_linenumber" name="L239" href="#L239">239</a>     <strong class="jxr_keyword">private</strong> MigrateTableStatement createStatement(<strong class="jxr_keyword">final</strong> String sourceSchemaName) {
-<a class="jxr_linenumber" name="L240" href="#L240">240</a>         <strong class="jxr_keyword">return</strong> createStatement(sourceSchemaName, <strong class="jxr_keyword">new</strong> IdentifierValue(<span class="jxr_string">"FOO_TBL"</span>, QuoteCharacter.BACK_QUOTE));
-<a class="jxr_linenumber" name="L241" href="#L241">241</a>     }
-<a class="jxr_linenumber" name="L242" href="#L242">242</a>     
-<a class="jxr_linenumber" name="L243" href="#L243">243</a>     <strong class="jxr_keyword">private</strong> MigrateTableStatement createStatement(<strong class="jxr_keyword">final</strong> String sourceSchemaName, <strong class="jxr_keyword">final</strong> IdentifierValue sourceTableIdentifier) {
-<a class="jxr_linenumber" name="L244" href="#L244">244</a>         when(database.getName()).thenReturn(TARGET_DATABASE_NAME);
-<a class="jxr_linenumber" name="L245" href="#L245">245</a>         when(contextManager.getMetaDataContexts().getMetaData().getDatabase(TARGET_DATABASE_NAME)).thenReturn(database);
-<a class="jxr_linenumber" name="L246" href="#L246">246</a>         when(database.getIdentifierContext()).thenReturn(<strong class="jxr_keyword">new</strong> DatabaseIdentifierContext(IdentifierCasePolicyFactory.newLowerCasePolicySet()));
-<a class="jxr_linenumber" name="L247" href="#L247">247</a>         MigrationSourceTargetSegment entry = <strong class="jxr_keyword">new</strong> MigrationSourceTargetSegment(<strong class="jxr_keyword">new</strong> IdentifierValue(SOURCE_DATABASE_NAME, QuoteCharacter.BACK_QUOTE),
-<a class="jxr_linenumber" name="L248" href="#L248">248</a>                 <strong class="jxr_keyword">null</strong> == sourceSchemaName ? <strong class="jxr_keyword">null</strong> : <strong class="jxr_keyword">new</strong> IdentifierValue(sourceSchemaName), sourceTableIdentifier,
-<a class="jxr_linenumber" name="L249" href="#L249">249</a>                 <strong class="jxr_keyword">new</strong> IdentifierValue(<span class="jxr_string">"foo_tbl"</span>, QuoteCharacter.NONE));
-<a class="jxr_linenumber" name="L250" href="#L250">250</a>         <strong class="jxr_keyword">return</strong> <strong class="jxr_keyword">new</strong> MigrateTableStatement(<strong class="jxr_keyword">null</strong>, Collections.singleton(entry));
-<a class="jxr_linenumber" name="L251" href="#L251">251</a>     }
-<a class="jxr_linenumber" name="L252" href="#L252">252</a>     
-<a class="jxr_linenumber" name="L253" href="#L253">253</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> mockSourceProps() {
-<a class="jxr_linenumber" name="L254" href="#L254">254</a>         when(sourceProps.getAllStandardProperties()).thenReturn(Collections.emptyMap());
-<a class="jxr_linenumber" name="L255" href="#L255">255</a>         when(sourceProps.getPoolClassName()).thenReturn(<span class="jxr_string">"com.zaxxer.hikari.HikariDataSource"</span>);
-<a class="jxr_linenumber" name="L256" href="#L256">256</a>     }
-<a class="jxr_linenumber" name="L257" href="#L257">257</a>     
-<a class="jxr_linenumber" name="L258" href="#L258">258</a>     <strong class="jxr_keyword">private</strong> MockedConstruction&lt;DatabaseTypeRegistry&gt; mockDatabaseTypeRegistries() {
-<a class="jxr_linenumber" name="L259" href="#L259">259</a>         <strong class="jxr_keyword">return</strong> mockConstruction(DatabaseTypeRegistry.<strong class="jxr_keyword">class</strong>, (mock, context) -&gt; {
-<a class="jxr_linenumber" name="L260" href="#L260">260</a>             DialectDatabaseMetaData databaseMetaData = mock(DialectDatabaseMetaData.<strong class="jxr_keyword">class</strong>, Answers.RETURNS_DEEP_STUBS);
-<a class="jxr_linenumber" name="L261" href="#L261">261</a>             when(databaseMetaData.getSchemaOption().isSchemaAvailable()).thenReturn(schemaCapableDatabaseType == context.arguments().get(0));
-<a class="jxr_linenumber" name="L262" href="#L262">262</a>             when(mock.getDialectDatabaseMetaData()).thenReturn(databaseMetaData);
-<a class="jxr_linenumber" name="L263" href="#L263">263</a>         });
-<a class="jxr_linenumber" name="L264" href="#L264">264</a>     }
-<a class="jxr_linenumber" name="L265" href="#L265">265</a> }
+<a class="jxr_linenumber" name="L212" href="#L212">212</a>     <strong class="jxr_keyword">void</strong> assertExecuteUpdateNormalizesTargetIdentifier(<strong class="jxr_keyword">final</strong> String name, <strong class="jxr_keyword">final</strong> IdentifierCasePolicySet policySet, <strong class="jxr_keyword">final</strong> IdentifierValue targetIdentifier, <strong class="jxr_keyword">final</strong> String expectedTableName) {
+<a class="jxr_linenumber" name="L213" href="#L213">213</a>         ShardingSphereDatabase targetDatabase = mock(ShardingSphereDatabase.<strong class="jxr_keyword">class</strong>);
+<a class="jxr_linenumber" name="L214" href="#L214">214</a>         when(contextManager.getMetaDataContexts().getMetaData().getDatabase(TARGET_DATABASE_NAME)).thenReturn(targetDatabase);
+<a class="jxr_linenumber" name="L215" href="#L215">215</a>         when(targetDatabase.getIdentifierContext()).thenReturn(<strong class="jxr_keyword">new</strong> DatabaseIdentifierContext(policySet));
+<a class="jxr_linenumber" name="L216" href="#L216">216</a>         MigrationSourceTargetSegment entry = <strong class="jxr_keyword">new</strong> MigrationSourceTargetSegment(<strong class="jxr_keyword">new</strong> IdentifierValue(SOURCE_DATABASE_NAME), <strong class="jxr_keyword">null</strong>, <strong class="jxr_keyword">new</strong> IdentifierValue(<span class="jxr_string">"source_table"</span>), targetIdentifier);
+<a class="jxr_linenumber" name="L217" href="#L217">217</a>         <strong class="jxr_keyword">try</strong> (
+<a class="jxr_linenumber" name="L218" href="#L218">218</a>                 MockedConstruction&lt;PipelineDataSourcePersistService&gt; ignored = mockConstruction(PipelineDataSourcePersistService.<strong class="jxr_keyword">class</strong>,
+<a class="jxr_linenumber" name="L219" href="#L219">219</a>                         (mock, context) -&gt; when(mock.load(any(PipelineContextKey.<strong class="jxr_keyword">class</strong>), eq(<span class="jxr_string">"MIGRATION"</span>))).thenReturn(Collections.emptyMap()));
+<a class="jxr_linenumber" name="L220" href="#L220">220</a>                 MockedStatic&lt;TypedSPILoader&gt; spiLoader = mockStatic(TypedSPILoader.<strong class="jxr_keyword">class</strong>, Answers.CALLS_REAL_METHODS)) {
+<a class="jxr_linenumber" name="L221" href="#L221">221</a>             spiLoader.when(() -&gt; TypedSPILoader.getService(TransmissionJobAPI.<strong class="jxr_keyword">class</strong>, <span class="jxr_string">"MIGRATION"</span>)).thenReturn(jobAPI);
+<a class="jxr_linenumber" name="L222" href="#L222">222</a>             executor.executeUpdate(<strong class="jxr_keyword">new</strong> MigrateTableStatement(TARGET_DATABASE_NAME, Collections.singleton(entry)), contextManager);
+<a class="jxr_linenumber" name="L223" href="#L223">223</a>             verify(jobAPI).schedule(any(PipelineContextKey.<strong class="jxr_keyword">class</strong>), entriesCaptor.capture(), eq(TARGET_DATABASE_NAME));
+<a class="jxr_linenumber" name="L224" href="#L224">224</a>             assertThat(entriesCaptor.getValue().iterator().next().getTargetTableName(), is(expectedTableName));
+<a class="jxr_linenumber" name="L225" href="#L225">225</a>             verify(database, never()).getIdentifierContext();
+<a class="jxr_linenumber" name="L226" href="#L226">226</a>         }
+<a class="jxr_linenumber" name="L227" href="#L227">227</a>     }
+<a class="jxr_linenumber" name="L228" href="#L228">228</a>     
+<a class="jxr_linenumber" name="L229" href="#L229">229</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">static</strong> Stream&lt;Arguments&gt; provideTargetIdentifiers() {
+<a class="jxr_linenumber" name="L230" href="#L230">230</a>         <strong class="jxr_keyword">return</strong> Stream.of(
+<a class="jxr_linenumber" name="L231" href="#L231">231</a>                 Arguments.of(<span class="jxr_string">"unquoted uppercase target"</span>, IdentifierCasePolicyFactory.newLowerCasePolicySet(), <strong class="jxr_keyword">new</strong> IdentifierValue(<span class="jxr_string">"T_ORDER"</span>), <span class="jxr_string">"t_order"</span>),
+<a class="jxr_linenumber" name="L232" href="#L232">232</a>                 Arguments.of(<span class="jxr_string">"quoted uppercase target"</span>, IdentifierCasePolicyFactory.newLowerCasePolicySet(), <strong class="jxr_keyword">new</strong> IdentifierValue(<span class="jxr_string">"T_ORDER"</span>, QuoteCharacter.QUOTE), <span class="jxr_string">"T_ORDER"</span>),
+<a class="jxr_linenumber" name="L233" href="#L233">233</a>                 Arguments.of(<span class="jxr_string">"quoted mixed-case target"</span>, IdentifierCasePolicyFactory.newLowerCasePolicySet(), <strong class="jxr_keyword">new</strong> IdentifierValue(<span class="jxr_string">"T_Order"</span>, QuoteCharacter.BACK_QUOTE), <span class="jxr_string">"T_Order"</span>),
+<a class="jxr_linenumber" name="L234" href="#L234">234</a>                 Arguments.of(<span class="jxr_string">"case-sensitive storage target"</span>, IdentifierCasePolicyFactory.newSensitivePolicySet(), <strong class="jxr_keyword">new</strong> IdentifierValue(<span class="jxr_string">"T_ORDER"</span>), <span class="jxr_string">"T_ORDER"</span>));
+<a class="jxr_linenumber" name="L235" href="#L235">235</a>     }
+<a class="jxr_linenumber" name="L236" href="#L236">236</a>     
+<a class="jxr_linenumber" name="L237" href="#L237">237</a>     <strong class="jxr_keyword">private</strong> MigrateTableStatement createStatement(<strong class="jxr_keyword">final</strong> String sourceSchemaName) {
+<a class="jxr_linenumber" name="L238" href="#L238">238</a>         <strong class="jxr_keyword">return</strong> createStatement(sourceSchemaName, <strong class="jxr_keyword">new</strong> IdentifierValue(<span class="jxr_string">"FOO_TBL"</span>, QuoteCharacter.BACK_QUOTE));
+<a class="jxr_linenumber" name="L239" href="#L239">239</a>     }
+<a class="jxr_linenumber" name="L240" href="#L240">240</a>     
+<a class="jxr_linenumber" name="L241" href="#L241">241</a>     <strong class="jxr_keyword">private</strong> MigrateTableStatement createStatement(<strong class="jxr_keyword">final</strong> String sourceSchemaName, <strong class="jxr_keyword">final</strong> IdentifierValue sourceTableIdentifier) {
+<a class="jxr_linenumber" name="L242" href="#L242">242</a>         when(database.getName()).thenReturn(TARGET_DATABASE_NAME);
+<a class="jxr_linenumber" name="L243" href="#L243">243</a>         when(contextManager.getMetaDataContexts().getMetaData().getDatabase(TARGET_DATABASE_NAME)).thenReturn(database);
+<a class="jxr_linenumber" name="L244" href="#L244">244</a>         when(database.getIdentifierContext()).thenReturn(<strong class="jxr_keyword">new</strong> DatabaseIdentifierContext(IdentifierCasePolicyFactory.newLowerCasePolicySet()));
+<a class="jxr_linenumber" name="L245" href="#L245">245</a>         MigrationSourceTargetSegment entry = <strong class="jxr_keyword">new</strong> MigrationSourceTargetSegment(<strong class="jxr_keyword">new</strong> IdentifierValue(SOURCE_DATABASE_NAME, QuoteCharacter.BACK_QUOTE),
+<a class="jxr_linenumber" name="L246" href="#L246">246</a>                 <strong class="jxr_keyword">null</strong> == sourceSchemaName ? <strong class="jxr_keyword">null</strong> : <strong class="jxr_keyword">new</strong> IdentifierValue(sourceSchemaName), sourceTableIdentifier,
+<a class="jxr_linenumber" name="L247" href="#L247">247</a>                 <strong class="jxr_keyword">new</strong> IdentifierValue(<span class="jxr_string">"foo_tbl"</span>, QuoteCharacter.NONE));
+<a class="jxr_linenumber" name="L248" href="#L248">248</a>         <strong class="jxr_keyword">return</strong> <strong class="jxr_keyword">new</strong> MigrateTableStatement(<strong class="jxr_keyword">null</strong>, Collections.singleton(entry));
+<a class="jxr_linenumber" name="L249" href="#L249">249</a>     }
+<a class="jxr_linenumber" name="L250" href="#L250">250</a>     
+<a class="jxr_linenumber" name="L251" href="#L251">251</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> mockSourceProps() {
+<a class="jxr_linenumber" name="L252" href="#L252">252</a>         when(sourceProps.getAllStandardProperties()).thenReturn(Collections.emptyMap());
+<a class="jxr_linenumber" name="L253" href="#L253">253</a>         when(sourceProps.getPoolClassName()).thenReturn(<span class="jxr_string">"com.zaxxer.hikari.HikariDataSource"</span>);
+<a class="jxr_linenumber" name="L254" href="#L254">254</a>     }
+<a class="jxr_linenumber" name="L255" href="#L255">255</a>     
+<a class="jxr_linenumber" name="L256" href="#L256">256</a>     <strong class="jxr_keyword">private</strong> MockedConstruction&lt;DatabaseTypeRegistry&gt; mockDatabaseTypeRegistries() {
+<a class="jxr_linenumber" name="L257" href="#L257">257</a>         <strong class="jxr_keyword">return</strong> mockConstruction(DatabaseTypeRegistry.<strong class="jxr_keyword">class</strong>, (mock, context) -&gt; {
+<a class="jxr_linenumber" name="L258" href="#L258">258</a>             DialectDatabaseMetaData databaseMetaData = mock(DialectDatabaseMetaData.<strong class="jxr_keyword">class</strong>, Answers.RETURNS_DEEP_STUBS);
+<a class="jxr_linenumber" name="L259" href="#L259">259</a>             when(databaseMetaData.getSchemaOption().isSchemaAvailable()).thenReturn(schemaCapableDatabaseType == context.arguments().get(0));
+<a class="jxr_linenumber" name="L260" href="#L260">260</a>             when(mock.getDialectDatabaseMetaData()).thenReturn(databaseMetaData);
+<a class="jxr_linenumber" name="L261" href="#L261">261</a>         });
+<a class="jxr_linenumber" name="L262" href="#L262">262</a>     }
+<a class="jxr_linenumber" name="L263" href="#L263">263</a> }
 </pre>
 <hr/>
 <div id="footer">Copyright &#169; 2026 <a href="https://www.apache.org/">The Apache Software Foundation</a>. All rights reserved.</div>

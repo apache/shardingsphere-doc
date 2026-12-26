@@ -72,54 +72,52 @@
 <a class="jxr_linenumber" name="L64" href="#L64">64</a>              assertCaseSensitiveTableNames(containerComposer);
 <a class="jxr_linenumber" name="L65" href="#L65">65</a>              <a name="PipelineE2EDistSQLFacade" href="../../../../../../../../../../org/apache/shardingsphere/test/e2e/operation/pipeline/util/PipelineE2EDistSQLFacade.html#PipelineE2EDistSQLFacade">PipelineE2EDistSQLFacade</a> distSQLFacade = <strong class="jxr_keyword">new</strong> <a name="PipelineE2EDistSQLFacade" href="../../../../../../../../../../org/apache/shardingsphere/test/e2e/operation/pipeline/util/PipelineE2EDistSQLFacade.html#PipelineE2EDistSQLFacade">PipelineE2EDistSQLFacade</a>(containerComposer, <strong class="jxr_keyword">new</strong> MigrationJobType());
 <a class="jxr_linenumber" name="L66" href="#L66">66</a>              distSQLFacade.alterPipelineRule();
-<a class="jxr_linenumber" name="L67" href="#L67">67</a>              containerComposer.sourceExecuteWithLog(String.format(
-<a class="jxr_linenumber" name="L68" href="#L68">68</a>                      <span class="jxr_string">"CREATE TABLE %s (order_id BIGINT PRIMARY KEY, user_id INT NOT NULL, status VARCHAR(32) NOT NULL)"</span>, SOURCE_TABLE_NAME));
-<a class="jxr_linenumber" name="L69" href="#L69">69</a>              addMigrationSourceResource(containerComposer);
-<a class="jxr_linenumber" name="L70" href="#L70">70</a>              addMigrationTargetResource(containerComposer);
-<a class="jxr_linenumber" name="L71" href="#L71">71</a>              createTargetTableRule(containerComposer);
-<a class="jxr_linenumber" name="L72" href="#L72">72</a>              insertSourceRecord(containerComposer, INVENTORY_ORDER_ID);
-<a class="jxr_linenumber" name="L73" href="#L73">73</a>              containerComposer.proxyExecuteWithLog(String.format(<span class="jxr_string">"MIGRATE TABLE ds_0.%s INTO sharding_DB.%s"</span>, SOURCE_TABLE_NAME, TARGET_TABLE_NAME), 5);
-<a class="jxr_linenumber" name="L74" href="#L74">74</a>              Awaitility.waitAtMost(10L, TimeUnit.SECONDS).pollInterval(1L, TimeUnit.SECONDS).until(() -&gt; !distSQLFacade.listJobIds().isEmpty());
-<a class="jxr_linenumber" name="L75" href="#L75">75</a>              String jobId = distSQLFacade.getJobIdByTableName(<span class="jxr_string">"ds_0."</span> + SOURCE_TABLE_NAME);
-<a class="jxr_linenumber" name="L76" href="#L76">76</a>              distSQLFacade.waitJobPreparingStageFinished(jobId);
-<a class="jxr_linenumber" name="L77" href="#L77">77</a>              distSQLFacade.waitJobIncrementalStageStarted(jobId);
-<a class="jxr_linenumber" name="L78" href="#L78">78</a>              insertSourceRecord(containerComposer, INCREMENTAL_ORDER_ID);
-<a class="jxr_linenumber" name="L79" href="#L79">79</a>              assertFalse(distSQLFacade.waitJobIncrementalStageFinished(jobId).isEmpty(), <span class="jxr_string">"Migration incremental stage did not become idle"</span>);
-<a class="jxr_linenumber" name="L80" href="#L80">80</a>              DataSource targetDataSource = containerComposer.generateShardingSphereDataSourceFromProxy();
-<a class="jxr_linenumber" name="L81" href="#L81">81</a>              containerComposer.assertRecordExists(targetDataSource, TARGET_TABLE_NAME, INVENTORY_ORDER_ID);
-<a class="jxr_linenumber" name="L82" href="#L82">82</a>              containerComposer.assertRecordExists(targetDataSource, TARGET_TABLE_NAME, INCREMENTAL_ORDER_ID);
-<a class="jxr_linenumber" name="L83" href="#L83">83</a>              distSQLFacade.startCheck(jobId, <span class="jxr_string">"DATA_MATCH"</span>, ImmutableMap.of(<span class="jxr_string">"chunk-size"</span>, <span class="jxr_string">"300"</span>, <span class="jxr_string">"streaming-range-type"</span>, <span class="jxr_string">"SMALL"</span>));
-<a class="jxr_linenumber" name="L84" href="#L84">84</a>              distSQLFacade.verifyCheck(jobId);
-<a class="jxr_linenumber" name="L85" href="#L85">85</a>              distSQLFacade.commit(jobId);
-<a class="jxr_linenumber" name="L86" href="#L86">86</a>              assertTrue(distSQLFacade.listJobIds().isEmpty());
-<a class="jxr_linenumber" name="L87" href="#L87">87</a>          }
-<a class="jxr_linenumber" name="L88" href="#L88">88</a>      }
-<a class="jxr_linenumber" name="L89" href="#L89">89</a>      
-<a class="jxr_linenumber" name="L90" href="#L90">90</a>      <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> assertCaseSensitiveTableNames(<strong class="jxr_keyword">final</strong> <a name="PipelineContainerComposer" href="../../../../../../../../../../org/apache/shardingsphere/test/e2e/operation/pipeline/cases/PipelineContainerComposer.html#PipelineContainerComposer">PipelineContainerComposer</a> containerComposer) <strong class="jxr_keyword">throws</strong> SQLException {
-<a class="jxr_linenumber" name="L91" href="#L91">91</a>          <strong class="jxr_keyword">try</strong> (
-<a class="jxr_linenumber" name="L92" href="#L92">92</a>                  Connection connection = containerComposer.getSourceDataSource().getConnection();
-<a class="jxr_linenumber" name="L93" href="#L93">93</a>                  Statement statement = connection.createStatement();
-<a class="jxr_linenumber" name="L94" href="#L94">94</a>                  ResultSet resultSet = statement.executeQuery(<span class="jxr_string">"SELECT @@lower_case_table_names"</span>)) {
-<a class="jxr_linenumber" name="L95" href="#L95">95</a>              assertTrue(resultSet.next());
-<a class="jxr_linenumber" name="L96" href="#L96">96</a>              assertThat(resultSet.getInt(1), is(0));
-<a class="jxr_linenumber" name="L97" href="#L97">97</a>          }
-<a class="jxr_linenumber" name="L98" href="#L98">98</a>      }
-<a class="jxr_linenumber" name="L99" href="#L99">99</a>      
-<a class="jxr_linenumber" name="L100" href="#L100">100</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> createTargetTableRule(<strong class="jxr_keyword">final</strong> <a name="PipelineContainerComposer" href="../../../../../../../../../../org/apache/shardingsphere/test/e2e/operation/pipeline/cases/PipelineContainerComposer.html#PipelineContainerComposer">PipelineContainerComposer</a> containerComposer) <strong class="jxr_keyword">throws</strong> SQLException {
-<a class="jxr_linenumber" name="L101" href="#L101">101</a>         containerComposer.proxyExecuteWithLog(String.format(<span class="jxr_string">"CREATE SHARDING TABLE RULE %s(STORAGE_UNITS(ds_2,ds_3,ds_4),SHARDING_COLUMN=user_id,"</span>
-<a class="jxr_linenumber" name="L102" href="#L102">102</a>                 + <span class="jxr_string">"TYPE(NAME='hash_mod',PROPERTIES('sharding-count'='6')))"</span>, TARGET_TABLE_NAME), 0);
-<a class="jxr_linenumber" name="L103" href="#L103">103</a>         Awaitility.waitAtMost(10L, TimeUnit.SECONDS).pollInterval(1L, TimeUnit.SECONDS)
-<a class="jxr_linenumber" name="L104" href="#L104">104</a>                 .until(() -&gt; !containerComposer.queryForListWithLog(<span class="jxr_string">"SHOW SHARDING TABLE RULE "</span> + TARGET_TABLE_NAME).isEmpty());
-<a class="jxr_linenumber" name="L105" href="#L105">105</a>     }
-<a class="jxr_linenumber" name="L106" href="#L106">106</a>     
-<a class="jxr_linenumber" name="L107" href="#L107">107</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> insertSourceRecord(<strong class="jxr_keyword">final</strong> <a name="PipelineContainerComposer" href="../../../../../../../../../../org/apache/shardingsphere/test/e2e/operation/pipeline/cases/PipelineContainerComposer.html#PipelineContainerComposer">PipelineContainerComposer</a> containerComposer, <strong class="jxr_keyword">final</strong> <strong class="jxr_keyword">long</strong> orderId) <strong class="jxr_keyword">throws</strong> SQLException {
-<a class="jxr_linenumber" name="L108" href="#L108">108</a>         containerComposer.sourceExecuteWithLog(String.format(<span class="jxr_string">"INSERT INTO %s VALUES (%d, 1, 'OK')"</span>, SOURCE_TABLE_NAME, orderId));
-<a class="jxr_linenumber" name="L109" href="#L109">109</a>     }
-<a class="jxr_linenumber" name="L110" href="#L110">110</a>     
-<a class="jxr_linenumber" name="L111" href="#L111">111</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">static</strong> <strong class="jxr_keyword">boolean</strong> isEnabled(<strong class="jxr_keyword">final</strong> ExtensionContext context) {
-<a class="jxr_linenumber" name="L112" href="#L112">112</a>         <strong class="jxr_keyword">return</strong> PipelineE2ECondition.isEnabled(context);
-<a class="jxr_linenumber" name="L113" href="#L113">113</a>     }
-<a class="jxr_linenumber" name="L114" href="#L114">114</a> }
+<a class="jxr_linenumber" name="L67" href="#L67">67</a>              containerComposer.sourceExecuteWithLog(String.format(<span class="jxr_string">"CREATE TABLE %s (order_id BIGINT PRIMARY KEY, user_id INT NOT NULL, status VARCHAR(32) NOT NULL)"</span>, SOURCE_TABLE_NAME));
+<a class="jxr_linenumber" name="L68" href="#L68">68</a>              addMigrationSourceResource(containerComposer);
+<a class="jxr_linenumber" name="L69" href="#L69">69</a>              addMigrationTargetResource(containerComposer);
+<a class="jxr_linenumber" name="L70" href="#L70">70</a>              createTargetTableRule(containerComposer);
+<a class="jxr_linenumber" name="L71" href="#L71">71</a>              insertSourceRecord(containerComposer, INVENTORY_ORDER_ID);
+<a class="jxr_linenumber" name="L72" href="#L72">72</a>              containerComposer.proxyExecuteWithLog(String.format(<span class="jxr_string">"MIGRATE TABLE ds_0.%s INTO sharding_DB.%s"</span>, SOURCE_TABLE_NAME, TARGET_TABLE_NAME), 5);
+<a class="jxr_linenumber" name="L73" href="#L73">73</a>              Awaitility.waitAtMost(10L, TimeUnit.SECONDS).pollInterval(1L, TimeUnit.SECONDS).until(() -&gt; !distSQLFacade.listJobIds().isEmpty());
+<a class="jxr_linenumber" name="L74" href="#L74">74</a>              String jobId = distSQLFacade.getJobIdByTableName(<span class="jxr_string">"ds_0."</span> + SOURCE_TABLE_NAME);
+<a class="jxr_linenumber" name="L75" href="#L75">75</a>              distSQLFacade.waitJobPreparingStageFinished(jobId);
+<a class="jxr_linenumber" name="L76" href="#L76">76</a>              distSQLFacade.waitJobIncrementalStageStarted(jobId);
+<a class="jxr_linenumber" name="L77" href="#L77">77</a>              insertSourceRecord(containerComposer, INCREMENTAL_ORDER_ID);
+<a class="jxr_linenumber" name="L78" href="#L78">78</a>              assertFalse(distSQLFacade.waitJobIncrementalStageFinished(jobId).isEmpty(), <span class="jxr_string">"Migration incremental stage did not become idle"</span>);
+<a class="jxr_linenumber" name="L79" href="#L79">79</a>              DataSource targetDataSource = containerComposer.generateShardingSphereDataSourceFromProxy();
+<a class="jxr_linenumber" name="L80" href="#L80">80</a>              containerComposer.assertRecordExists(targetDataSource, TARGET_TABLE_NAME, INVENTORY_ORDER_ID);
+<a class="jxr_linenumber" name="L81" href="#L81">81</a>              containerComposer.assertRecordExists(targetDataSource, TARGET_TABLE_NAME, INCREMENTAL_ORDER_ID);
+<a class="jxr_linenumber" name="L82" href="#L82">82</a>              distSQLFacade.startCheck(jobId, <span class="jxr_string">"DATA_MATCH"</span>, ImmutableMap.of(<span class="jxr_string">"chunk-size"</span>, <span class="jxr_string">"300"</span>, <span class="jxr_string">"streaming-range-type"</span>, <span class="jxr_string">"SMALL"</span>));
+<a class="jxr_linenumber" name="L83" href="#L83">83</a>              distSQLFacade.verifyCheck(jobId);
+<a class="jxr_linenumber" name="L84" href="#L84">84</a>              distSQLFacade.commit(jobId);
+<a class="jxr_linenumber" name="L85" href="#L85">85</a>              assertTrue(distSQLFacade.listJobIds().isEmpty());
+<a class="jxr_linenumber" name="L86" href="#L86">86</a>          }
+<a class="jxr_linenumber" name="L87" href="#L87">87</a>      }
+<a class="jxr_linenumber" name="L88" href="#L88">88</a>      
+<a class="jxr_linenumber" name="L89" href="#L89">89</a>      <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> assertCaseSensitiveTableNames(<strong class="jxr_keyword">final</strong> <a name="PipelineContainerComposer" href="../../../../../../../../../../org/apache/shardingsphere/test/e2e/operation/pipeline/cases/PipelineContainerComposer.html#PipelineContainerComposer">PipelineContainerComposer</a> containerComposer) <strong class="jxr_keyword">throws</strong> SQLException {
+<a class="jxr_linenumber" name="L90" href="#L90">90</a>          <strong class="jxr_keyword">try</strong> (
+<a class="jxr_linenumber" name="L91" href="#L91">91</a>                  Connection connection = containerComposer.getSourceDataSource().getConnection();
+<a class="jxr_linenumber" name="L92" href="#L92">92</a>                  Statement statement = connection.createStatement();
+<a class="jxr_linenumber" name="L93" href="#L93">93</a>                  ResultSet resultSet = statement.executeQuery(<span class="jxr_string">"SELECT @@lower_case_table_names"</span>)) {
+<a class="jxr_linenumber" name="L94" href="#L94">94</a>              assertTrue(resultSet.next());
+<a class="jxr_linenumber" name="L95" href="#L95">95</a>              assertThat(resultSet.getInt(1), is(0));
+<a class="jxr_linenumber" name="L96" href="#L96">96</a>          }
+<a class="jxr_linenumber" name="L97" href="#L97">97</a>      }
+<a class="jxr_linenumber" name="L98" href="#L98">98</a>      
+<a class="jxr_linenumber" name="L99" href="#L99">99</a>      <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> createTargetTableRule(<strong class="jxr_keyword">final</strong> <a name="PipelineContainerComposer" href="../../../../../../../../../../org/apache/shardingsphere/test/e2e/operation/pipeline/cases/PipelineContainerComposer.html#PipelineContainerComposer">PipelineContainerComposer</a> containerComposer) <strong class="jxr_keyword">throws</strong> SQLException {
+<a class="jxr_linenumber" name="L100" href="#L100">100</a>         containerComposer.proxyExecuteWithLog(String.format(<span class="jxr_string">"CREATE SHARDING TABLE RULE %s(STORAGE_UNITS(ds_2,ds_3,ds_4),SHARDING_COLUMN=user_id,"</span>
+<a class="jxr_linenumber" name="L101" href="#L101">101</a>                 + <span class="jxr_string">"TYPE(NAME='hash_mod',PROPERTIES('sharding-count'='6')))"</span>, TARGET_TABLE_NAME), 0);
+<a class="jxr_linenumber" name="L102" href="#L102">102</a>         Awaitility.waitAtMost(10L, TimeUnit.SECONDS).pollInterval(1L, TimeUnit.SECONDS).until(() -&gt; !containerComposer.queryForListWithLog(<span class="jxr_string">"SHOW SHARDING TABLE RULE "</span> + TARGET_TABLE_NAME).isEmpty());
+<a class="jxr_linenumber" name="L103" href="#L103">103</a>     }
+<a class="jxr_linenumber" name="L104" href="#L104">104</a>     
+<a class="jxr_linenumber" name="L105" href="#L105">105</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> insertSourceRecord(<strong class="jxr_keyword">final</strong> <a name="PipelineContainerComposer" href="../../../../../../../../../../org/apache/shardingsphere/test/e2e/operation/pipeline/cases/PipelineContainerComposer.html#PipelineContainerComposer">PipelineContainerComposer</a> containerComposer, <strong class="jxr_keyword">final</strong> <strong class="jxr_keyword">long</strong> orderId) <strong class="jxr_keyword">throws</strong> SQLException {
+<a class="jxr_linenumber" name="L106" href="#L106">106</a>         containerComposer.sourceExecuteWithLog(String.format(<span class="jxr_string">"INSERT INTO %s VALUES (%d, 1, 'OK')"</span>, SOURCE_TABLE_NAME, orderId));
+<a class="jxr_linenumber" name="L107" href="#L107">107</a>     }
+<a class="jxr_linenumber" name="L108" href="#L108">108</a>     
+<a class="jxr_linenumber" name="L109" href="#L109">109</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">static</strong> <strong class="jxr_keyword">boolean</strong> isEnabled(<strong class="jxr_keyword">final</strong> ExtensionContext context) {
+<a class="jxr_linenumber" name="L110" href="#L110">110</a>         <strong class="jxr_keyword">return</strong> PipelineE2ECondition.isEnabled(context);
+<a class="jxr_linenumber" name="L111" href="#L111">111</a>     }
+<a class="jxr_linenumber" name="L112" href="#L112">112</a> }
 </pre>
 <hr/>
 <div id="footer">Copyright &#169; 2026 <a href="https://www.apache.org/">The Apache Software Foundation</a>. All rights reserved.</div>

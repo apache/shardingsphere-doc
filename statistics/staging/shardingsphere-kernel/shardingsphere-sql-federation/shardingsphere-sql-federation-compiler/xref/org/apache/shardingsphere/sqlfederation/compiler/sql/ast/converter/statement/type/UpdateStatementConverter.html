@@ -44,59 +44,61 @@
 <a class="jxr_linenumber" name="L36" href="#L36">36</a>  <strong class="jxr_keyword">import</strong> org.apache.shardingsphere.sqlfederation.compiler.sql.ast.converter.segment.where.WhereConverter;
 <a class="jxr_linenumber" name="L37" href="#L37">37</a>  <strong class="jxr_keyword">import</strong> org.apache.shardingsphere.sqlfederation.compiler.sql.ast.converter.statement.SQLStatementConverter;
 <a class="jxr_linenumber" name="L38" href="#L38">38</a>  
-<a class="jxr_linenumber" name="L39" href="#L39">39</a>  <strong class="jxr_keyword">import</strong> java.util.Optional;
-<a class="jxr_linenumber" name="L40" href="#L40">40</a>  <strong class="jxr_keyword">import</strong> java.util.stream.Collectors;
-<a class="jxr_linenumber" name="L41" href="#L41">41</a>  
-<a class="jxr_linenumber" name="L42" href="#L42">42</a>  <em class="jxr_javadoccomment">/**</em>
-<a class="jxr_linenumber" name="L43" href="#L43">43</a>  <em class="jxr_javadoccomment"> * Update statement converter.</em>
-<a class="jxr_linenumber" name="L44" href="#L44">44</a>  <em class="jxr_javadoccomment"> */</em>
-<a class="jxr_linenumber" name="L45" href="#L45">45</a>  <strong class="jxr_keyword">public</strong> <strong class="jxr_keyword">final</strong> <strong class="jxr_keyword">class</strong> <a name="UpdateStatementConverter" href="../../../../../../../../../../org/apache/shardingsphere/sqlfederation/compiler/sql/ast/converter/statement/type/UpdateStatementConverter.html#UpdateStatementConverter">UpdateStatementConverter</a> <strong class="jxr_keyword">implements</strong> SQLStatementConverter&lt;UpdateStatement, SqlNode&gt; {
-<a class="jxr_linenumber" name="L46" href="#L46">46</a>      
-<a class="jxr_linenumber" name="L47" href="#L47">47</a>      @Override
-<a class="jxr_linenumber" name="L48" href="#L48">48</a>      <strong class="jxr_keyword">public</strong> SqlNode convert(<strong class="jxr_keyword">final</strong> UpdateStatement updateStatement) {
-<a class="jxr_linenumber" name="L49" href="#L49">49</a>          SqlUpdate sqlUpdate = convertUpdate(updateStatement);
-<a class="jxr_linenumber" name="L50" href="#L50">50</a>          SqlNodeList orderBy = updateStatement.getOrderBy().flatMap(OrderByConverter::convert).orElse(SqlNodeList.EMPTY);
-<a class="jxr_linenumber" name="L51" href="#L51">51</a>          Optional&lt;LimitSegment&gt; limit = updateStatement.getLimit();
-<a class="jxr_linenumber" name="L52" href="#L52">52</a>          <strong class="jxr_keyword">if</strong> (limit.isPresent()) {
-<a class="jxr_linenumber" name="L53" href="#L53">53</a>              SqlNode offset = limit.get().getOffset().flatMap(PaginationValueSQLConverter::convert).orElse(<strong class="jxr_keyword">null</strong>);
-<a class="jxr_linenumber" name="L54" href="#L54">54</a>              SqlNode rowCount = limit.get().getRowCount().flatMap(PaginationValueSQLConverter::convert).orElse(<strong class="jxr_keyword">null</strong>);
-<a class="jxr_linenumber" name="L55" href="#L55">55</a>              <strong class="jxr_keyword">return</strong> <strong class="jxr_keyword">new</strong> SqlOrderBy(SqlParserPos.ZERO, sqlUpdate, orderBy, offset, rowCount);
-<a class="jxr_linenumber" name="L56" href="#L56">56</a>          }
-<a class="jxr_linenumber" name="L57" href="#L57">57</a>          <strong class="jxr_keyword">return</strong> orderBy.isEmpty() ? sqlUpdate : <strong class="jxr_keyword">new</strong> SqlOrderBy(SqlParserPos.ZERO, sqlUpdate, orderBy, <strong class="jxr_keyword">null</strong>, <strong class="jxr_keyword">null</strong>);
-<a class="jxr_linenumber" name="L58" href="#L58">58</a>      }
-<a class="jxr_linenumber" name="L59" href="#L59">59</a>      
-<a class="jxr_linenumber" name="L60" href="#L60">60</a>      <strong class="jxr_keyword">private</strong> SqlUpdate convertUpdate(<strong class="jxr_keyword">final</strong> UpdateStatement updateStatement) {
-<a class="jxr_linenumber" name="L61" href="#L61">61</a>          checkResolvedTargetTable(updateStatement);
-<a class="jxr_linenumber" name="L62" href="#L62">62</a>          SqlNode table = TableConverter.convert(updateStatement.getTable()).orElseThrow(IllegalStateException::<strong class="jxr_keyword">new</strong>);
-<a class="jxr_linenumber" name="L63" href="#L63">63</a>          SqlIdentifier alias = convertTableAlias(updateStatement);
-<a class="jxr_linenumber" name="L64" href="#L64">64</a>          SqlNode condition = updateStatement.getWhere().flatMap(WhereConverter::convert).orElse(<strong class="jxr_keyword">null</strong>);
-<a class="jxr_linenumber" name="L65" href="#L65">65</a>          SqlNodeList columns = <strong class="jxr_keyword">new</strong> SqlNodeList(SqlParserPos.ZERO);
-<a class="jxr_linenumber" name="L66" href="#L66">66</a>          SqlNodeList expressions = <strong class="jxr_keyword">new</strong> SqlNodeList(SqlParserPos.ZERO);
-<a class="jxr_linenumber" name="L67" href="#L67">67</a>          <strong class="jxr_keyword">for</strong> (ColumnAssignmentSegment each : updateStatement.getAssignment().orElseThrow(IllegalStateException::<strong class="jxr_keyword">new</strong>).getAssignments()) {
-<a class="jxr_linenumber" name="L68" href="#L68">68</a>              columns.addAll(each.getColumns().stream().map(ColumnConverter::convert).collect(Collectors.toList()));
-<a class="jxr_linenumber" name="L69" href="#L69">69</a>              expressions.add(ExpressionConverter.convert(each.getValue()).orElseThrow(IllegalStateException::<strong class="jxr_keyword">new</strong>));
-<a class="jxr_linenumber" name="L70" href="#L70">70</a>          }
-<a class="jxr_linenumber" name="L71" href="#L71">71</a>          <strong class="jxr_keyword">return</strong> <strong class="jxr_keyword">new</strong> SqlUpdate(SqlParserPos.ZERO, getTargetTableName(table), columns, expressions, condition, <strong class="jxr_keyword">null</strong>, alias);
-<a class="jxr_linenumber" name="L72" href="#L72">72</a>      }
-<a class="jxr_linenumber" name="L73" href="#L73">73</a>      
-<a class="jxr_linenumber" name="L74" href="#L74">74</a>      <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> checkResolvedTargetTable(<strong class="jxr_keyword">final</strong> UpdateStatement updateStatement) {
-<a class="jxr_linenumber" name="L75" href="#L75">75</a>          <strong class="jxr_keyword">if</strong> (updateStatement.isTargetTableIsFromAlias() &amp;&amp; !updateStatement.getTable().getAlias().isPresent()) {
-<a class="jxr_linenumber" name="L76" href="#L76">76</a>              <strong class="jxr_keyword">throw</strong> <strong class="jxr_keyword">new</strong> IllegalStateException(<span class="jxr_string">"Update target table alias must be resolved before SQL Federation conversion."</span>);
-<a class="jxr_linenumber" name="L77" href="#L77">77</a>          }
-<a class="jxr_linenumber" name="L78" href="#L78">78</a>      }
-<a class="jxr_linenumber" name="L79" href="#L79">79</a>      
-<a class="jxr_linenumber" name="L80" href="#L80">80</a>      <strong class="jxr_keyword">private</strong> SqlIdentifier convertTableAlias(<strong class="jxr_keyword">final</strong> UpdateStatement updateStatement) {
-<a class="jxr_linenumber" name="L81" href="#L81">81</a>          <strong class="jxr_keyword">if</strong> (updateStatement.getTable().getAlias().isPresent()) {
-<a class="jxr_linenumber" name="L82" href="#L82">82</a>              IdentifierValue aliasIdentifier = updateStatement.getTable().getAlias().get();
-<a class="jxr_linenumber" name="L83" href="#L83">83</a>              <strong class="jxr_keyword">return</strong> <strong class="jxr_keyword">new</strong> SqlIdentifier(aliasIdentifier.getValue(), SqlParserPos.ZERO);
-<a class="jxr_linenumber" name="L84" href="#L84">84</a>          }
-<a class="jxr_linenumber" name="L85" href="#L85">85</a>          <strong class="jxr_keyword">return</strong> <strong class="jxr_keyword">null</strong>;
-<a class="jxr_linenumber" name="L86" href="#L86">86</a>      }
-<a class="jxr_linenumber" name="L87" href="#L87">87</a>      
-<a class="jxr_linenumber" name="L88" href="#L88">88</a>      <strong class="jxr_keyword">private</strong> SqlNode getTargetTableName(<strong class="jxr_keyword">final</strong> SqlNode deleteTable) {
-<a class="jxr_linenumber" name="L89" href="#L89">89</a>          <strong class="jxr_keyword">return</strong> deleteTable instanceof SqlBasicCall ? ((SqlBasicCall) deleteTable).getOperandList().iterator().next() : deleteTable;
-<a class="jxr_linenumber" name="L90" href="#L90">90</a>      }
-<a class="jxr_linenumber" name="L91" href="#L91">91</a>  }
+<a class="jxr_linenumber" name="L39" href="#L39">39</a>  <strong class="jxr_keyword">import</strong> javax.annotation.Nullable;
+<a class="jxr_linenumber" name="L40" href="#L40">40</a>  <strong class="jxr_keyword">import</strong> java.util.Optional;
+<a class="jxr_linenumber" name="L41" href="#L41">41</a>  <strong class="jxr_keyword">import</strong> java.util.stream.Collectors;
+<a class="jxr_linenumber" name="L42" href="#L42">42</a>  
+<a class="jxr_linenumber" name="L43" href="#L43">43</a>  <em class="jxr_javadoccomment">/**</em>
+<a class="jxr_linenumber" name="L44" href="#L44">44</a>  <em class="jxr_javadoccomment"> * Update statement converter.</em>
+<a class="jxr_linenumber" name="L45" href="#L45">45</a>  <em class="jxr_javadoccomment"> */</em>
+<a class="jxr_linenumber" name="L46" href="#L46">46</a>  <strong class="jxr_keyword">public</strong> <strong class="jxr_keyword">final</strong> <strong class="jxr_keyword">class</strong> <a name="UpdateStatementConverter" href="../../../../../../../../../../org/apache/shardingsphere/sqlfederation/compiler/sql/ast/converter/statement/type/UpdateStatementConverter.html#UpdateStatementConverter">UpdateStatementConverter</a> <strong class="jxr_keyword">implements</strong> SQLStatementConverter&lt;UpdateStatement, SqlNode&gt; {
+<a class="jxr_linenumber" name="L47" href="#L47">47</a>      
+<a class="jxr_linenumber" name="L48" href="#L48">48</a>      @Override
+<a class="jxr_linenumber" name="L49" href="#L49">49</a>      <strong class="jxr_keyword">public</strong> SqlNode convert(<strong class="jxr_keyword">final</strong> UpdateStatement updateStatement) {
+<a class="jxr_linenumber" name="L50" href="#L50">50</a>          SqlUpdate sqlUpdate = convertUpdate(updateStatement);
+<a class="jxr_linenumber" name="L51" href="#L51">51</a>          SqlNodeList orderBy = updateStatement.getOrderBy().flatMap(OrderByConverter::convert).orElse(SqlNodeList.EMPTY);
+<a class="jxr_linenumber" name="L52" href="#L52">52</a>          Optional&lt;LimitSegment&gt; limit = updateStatement.getLimit();
+<a class="jxr_linenumber" name="L53" href="#L53">53</a>          <strong class="jxr_keyword">if</strong> (limit.isPresent()) {
+<a class="jxr_linenumber" name="L54" href="#L54">54</a>              SqlNode offset = limit.get().getOffset().flatMap(PaginationValueSQLConverter::convert).orElse(<strong class="jxr_keyword">null</strong>);
+<a class="jxr_linenumber" name="L55" href="#L55">55</a>              SqlNode rowCount = limit.get().getRowCount().flatMap(PaginationValueSQLConverter::convert).orElse(<strong class="jxr_keyword">null</strong>);
+<a class="jxr_linenumber" name="L56" href="#L56">56</a>              <strong class="jxr_keyword">return</strong> <strong class="jxr_keyword">new</strong> SqlOrderBy(SqlParserPos.ZERO, sqlUpdate, orderBy, offset, rowCount);
+<a class="jxr_linenumber" name="L57" href="#L57">57</a>          }
+<a class="jxr_linenumber" name="L58" href="#L58">58</a>          <strong class="jxr_keyword">return</strong> orderBy.isEmpty() ? sqlUpdate : <strong class="jxr_keyword">new</strong> SqlOrderBy(SqlParserPos.ZERO, sqlUpdate, orderBy, <strong class="jxr_keyword">null</strong>, <strong class="jxr_keyword">null</strong>);
+<a class="jxr_linenumber" name="L59" href="#L59">59</a>      }
+<a class="jxr_linenumber" name="L60" href="#L60">60</a>      
+<a class="jxr_linenumber" name="L61" href="#L61">61</a>      <strong class="jxr_keyword">private</strong> SqlUpdate convertUpdate(<strong class="jxr_keyword">final</strong> UpdateStatement updateStatement) {
+<a class="jxr_linenumber" name="L62" href="#L62">62</a>          checkResolvedTargetTable(updateStatement);
+<a class="jxr_linenumber" name="L63" href="#L63">63</a>          SqlNode table = TableConverter.convert(updateStatement.getTable()).orElseThrow(IllegalStateException::<strong class="jxr_keyword">new</strong>);
+<a class="jxr_linenumber" name="L64" href="#L64">64</a>          SqlIdentifier alias = convertTableAlias(updateStatement);
+<a class="jxr_linenumber" name="L65" href="#L65">65</a>          SqlNode condition = updateStatement.getWhere().flatMap(WhereConverter::convert).orElse(<strong class="jxr_keyword">null</strong>);
+<a class="jxr_linenumber" name="L66" href="#L66">66</a>          SqlNodeList columns = <strong class="jxr_keyword">new</strong> SqlNodeList(SqlParserPos.ZERO);
+<a class="jxr_linenumber" name="L67" href="#L67">67</a>          SqlNodeList expressions = <strong class="jxr_keyword">new</strong> SqlNodeList(SqlParserPos.ZERO);
+<a class="jxr_linenumber" name="L68" href="#L68">68</a>          <strong class="jxr_keyword">for</strong> (ColumnAssignmentSegment each : updateStatement.getAssignment().orElseThrow(IllegalStateException::<strong class="jxr_keyword">new</strong>).getAssignments()) {
+<a class="jxr_linenumber" name="L69" href="#L69">69</a>              columns.addAll(each.getColumns().stream().map(ColumnConverter::convert).collect(Collectors.toList()));
+<a class="jxr_linenumber" name="L70" href="#L70">70</a>              expressions.add(ExpressionConverter.convert(each.getValue()).orElseThrow(IllegalStateException::<strong class="jxr_keyword">new</strong>));
+<a class="jxr_linenumber" name="L71" href="#L71">71</a>          }
+<a class="jxr_linenumber" name="L72" href="#L72">72</a>          <strong class="jxr_keyword">return</strong> <strong class="jxr_keyword">new</strong> SqlUpdate(SqlParserPos.ZERO, getTargetTableName(table), columns, expressions, condition, <strong class="jxr_keyword">null</strong>, alias);
+<a class="jxr_linenumber" name="L73" href="#L73">73</a>      }
+<a class="jxr_linenumber" name="L74" href="#L74">74</a>      
+<a class="jxr_linenumber" name="L75" href="#L75">75</a>      <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> checkResolvedTargetTable(<strong class="jxr_keyword">final</strong> UpdateStatement updateStatement) {
+<a class="jxr_linenumber" name="L76" href="#L76">76</a>          <strong class="jxr_keyword">if</strong> (updateStatement.isTargetTableIsFromAlias() &amp;&amp; !updateStatement.getTable().getAlias().isPresent()) {
+<a class="jxr_linenumber" name="L77" href="#L77">77</a>              <strong class="jxr_keyword">throw</strong> <strong class="jxr_keyword">new</strong> IllegalStateException(<span class="jxr_string">"Update target table alias must be resolved before SQL Federation conversion."</span>);
+<a class="jxr_linenumber" name="L78" href="#L78">78</a>          }
+<a class="jxr_linenumber" name="L79" href="#L79">79</a>      }
+<a class="jxr_linenumber" name="L80" href="#L80">80</a>      
+<a class="jxr_linenumber" name="L81" href="#L81">81</a>      @Nullable
+<a class="jxr_linenumber" name="L82" href="#L82">82</a>      <strong class="jxr_keyword">private</strong> SqlIdentifier convertTableAlias(<strong class="jxr_keyword">final</strong> UpdateStatement updateStatement) {
+<a class="jxr_linenumber" name="L83" href="#L83">83</a>          <strong class="jxr_keyword">if</strong> (updateStatement.getTable().getAlias().isPresent()) {
+<a class="jxr_linenumber" name="L84" href="#L84">84</a>              IdentifierValue aliasIdentifier = updateStatement.getTable().getAlias().get();
+<a class="jxr_linenumber" name="L85" href="#L85">85</a>              <strong class="jxr_keyword">return</strong> <strong class="jxr_keyword">new</strong> SqlIdentifier(aliasIdentifier.getValue(), SqlParserPos.ZERO);
+<a class="jxr_linenumber" name="L86" href="#L86">86</a>          }
+<a class="jxr_linenumber" name="L87" href="#L87">87</a>          <strong class="jxr_keyword">return</strong> <strong class="jxr_keyword">null</strong>;
+<a class="jxr_linenumber" name="L88" href="#L88">88</a>      }
+<a class="jxr_linenumber" name="L89" href="#L89">89</a>      
+<a class="jxr_linenumber" name="L90" href="#L90">90</a>      <strong class="jxr_keyword">private</strong> SqlNode getTargetTableName(<strong class="jxr_keyword">final</strong> SqlNode deleteTable) {
+<a class="jxr_linenumber" name="L91" href="#L91">91</a>          <strong class="jxr_keyword">return</strong> deleteTable instanceof SqlBasicCall ? ((SqlBasicCall) deleteTable).getOperandList().iterator().next() : deleteTable;
+<a class="jxr_linenumber" name="L92" href="#L92">92</a>      }
+<a class="jxr_linenumber" name="L93" href="#L93">93</a>  }
 </pre>
 <hr/>
 <div id="footer">Copyright &#169; 2026 <a href="https://www.apache.org/">The Apache Software Foundation</a>. All rights reserved.</div>

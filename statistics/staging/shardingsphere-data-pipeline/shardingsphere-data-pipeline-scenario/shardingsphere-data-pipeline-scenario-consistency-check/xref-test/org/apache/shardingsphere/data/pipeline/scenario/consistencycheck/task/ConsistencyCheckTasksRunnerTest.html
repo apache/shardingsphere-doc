@@ -440,97 +440,96 @@
 <a class="jxr_linenumber" name="L432" href="#L432">432</a>         PipelineJobManager jobManager = mock(PipelineJobManager.<strong class="jxr_keyword">class</strong>);
 <a class="jxr_linenumber" name="L433" href="#L433">433</a>         Plugins.getMemberAccessor().set(ConsistencyCheckTasksRunner.<strong class="jxr_keyword">class</strong>.getDeclaredField(<span class="jxr_string">"jobManager"</span>), runner, jobManager);
 <a class="jxr_linenumber" name="L434" href="#L434">434</a>         PipelineDataConsistencyChecker checker = mock(PipelineDataConsistencyChecker.<strong class="jxr_keyword">class</strong>);
-<a class="jxr_linenumber" name="L435" href="#L435">435</a>         when(checker.isCanceling()).thenReturn(false);
-<a class="jxr_linenumber" name="L436" href="#L436">436</a>         Plugins.getMemberAccessor().set(ConsistencyCheckTasksRunner.<strong class="jxr_keyword">class</strong>.getDeclaredField(<span class="jxr_string">"consistencyChecker"</span>), runner, <strong class="jxr_keyword">new</strong> AtomicReference&lt;&gt;(checker));
-<a class="jxr_linenumber" name="L437" href="#L437">437</a>         PipelineContextKey checkContextKey = <strong class="jxr_keyword">new</strong> PipelineContextKey(<span class="jxr_string">"check_db"</span>, InstanceType.JDBC);
-<a class="jxr_linenumber" name="L438" href="#L438">438</a>         when(PipelineJobIdUtils.parseContextKey(CHECK_JOB_ID)).thenReturn(checkContextKey);
-<a class="jxr_linenumber" name="L439" href="#L439">439</a>         when(PipelineJobIdUtils.parseJobType(CHECK_JOB_ID)).thenReturn(<strong class="jxr_keyword">new</strong> ConsistencyCheckJobType());
-<a class="jxr_linenumber" name="L440" href="#L440">440</a>         PipelineGovernanceFacade governanceFacade = mock(PipelineGovernanceFacade.<strong class="jxr_keyword">class</strong>);
-<a class="jxr_linenumber" name="L441" href="#L441">441</a>         when(PipelineAPIFactory.getPipelineGovernanceFacade(checkContextKey)).thenReturn(governanceFacade);
-<a class="jxr_linenumber" name="L442" href="#L442">442</a>         PipelineJobItemFacade jobItemFacade = mock(PipelineJobItemFacade.<strong class="jxr_keyword">class</strong>);
-<a class="jxr_linenumber" name="L443" href="#L443">443</a>         when(governanceFacade.getJobItemFacade()).thenReturn(jobItemFacade);
-<a class="jxr_linenumber" name="L444" href="#L444">444</a>         PipelineJobItemErrorMessageGovernanceRepository errorRepository = mock(PipelineJobItemErrorMessageGovernanceRepository.<strong class="jxr_keyword">class</strong>);
-<a class="jxr_linenumber" name="L445" href="#L445">445</a>         PipelineJobItemProcessGovernanceRepository processRepository = mock(PipelineJobItemProcessGovernanceRepository.<strong class="jxr_keyword">class</strong>);
-<a class="jxr_linenumber" name="L446" href="#L446">446</a>         when(jobItemFacade.getProcess()).thenReturn(processRepository);
-<a class="jxr_linenumber" name="L447" href="#L447">447</a>         when(jobItemFacade.getErrorMessage()).thenReturn(errorRepository);
-<a class="jxr_linenumber" name="L448" href="#L448">448</a>         AtomicReference&lt;ExecuteCallback&gt; callbackRef = <strong class="jxr_keyword">new</strong> AtomicReference&lt;&gt;();
-<a class="jxr_linenumber" name="L449" href="#L449">449</a>         ConsistencyCheckProcessContext processContext = mock(ConsistencyCheckProcessContext.<strong class="jxr_keyword">class</strong>);
-<a class="jxr_linenumber" name="L450" href="#L450">450</a>         PipelineExecuteEngine executeEngine = mock(PipelineExecuteEngine.<strong class="jxr_keyword">class</strong>);
-<a class="jxr_linenumber" name="L451" href="#L451">451</a>         when(processContext.getConsistencyCheckExecuteEngine()).thenReturn(executeEngine);
-<a class="jxr_linenumber" name="L452" href="#L452">452</a>         Plugins.getMemberAccessor().set(ConsistencyCheckJobItemContext.<strong class="jxr_keyword">class</strong>.getDeclaredField(<span class="jxr_string">"processContext"</span>), jobItemContext, processContext);
-<a class="jxr_linenumber" name="L453" href="#L453">453</a>         when(executeEngine.submit(any(PipelineLifecycleRunnable.<strong class="jxr_keyword">class</strong>))).thenReturn(CompletableFuture.completedFuture(<strong class="jxr_keyword">null</strong>));
-<a class="jxr_linenumber" name="L454" href="#L454">454</a>         <strong class="jxr_keyword">try</strong> (MockedStatic&lt;PipelineExecuteEngine&gt; triggerMocked = mockStatic(PipelineExecuteEngine.<strong class="jxr_keyword">class</strong>)) {
-<a class="jxr_linenumber" name="L455" href="#L455">455</a>             triggerMocked.when(() -&gt; PipelineExecuteEngine.trigger(anyCollection(), any())).thenAnswer(invocation -&gt; {
-<a class="jxr_linenumber" name="L456" href="#L456">456</a>                 callbackRef.set(invocation.getArgument(1));
-<a class="jxr_linenumber" name="L457" href="#L457">457</a>                 <strong class="jxr_keyword">return</strong> <strong class="jxr_keyword">null</strong>;
-<a class="jxr_linenumber" name="L458" href="#L458">458</a>             });
-<a class="jxr_linenumber" name="L459" href="#L459">459</a>             runner.start();
-<a class="jxr_linenumber" name="L460" href="#L460">460</a>         }
-<a class="jxr_linenumber" name="L461" href="#L461">461</a>         ExecuteCallback callback = callbackRef.get();
-<a class="jxr_linenumber" name="L462" href="#L462">462</a>         RuntimeException failure = <strong class="jxr_keyword">new</strong> RuntimeException(<span class="jxr_string">"failure"</span>);
-<a class="jxr_linenumber" name="L463" href="#L463">463</a>         callback.onFailure(failure);
-<a class="jxr_linenumber" name="L464" href="#L464">464</a>         verify(errorRepository).update(CHECK_JOB_ID, 0, failure);
-<a class="jxr_linenumber" name="L465" href="#L465">465</a>         verify(jobManager).stop(CHECK_JOB_ID);
-<a class="jxr_linenumber" name="L466" href="#L466">466</a>     }
-<a class="jxr_linenumber" name="L467" href="#L467">467</a>     
-<a class="jxr_linenumber" name="L468" href="#L468">468</a>     @Test
-<a class="jxr_linenumber" name="L469" href="#L469">469</a>     <strong class="jxr_keyword">void</strong> assertOnFailurePersistErrorWhenCheckerAbsent() <strong class="jxr_keyword">throws</strong> ReflectiveOperationException {
-<a class="jxr_linenumber" name="L470" href="#L470">470</a>         ConsistencyCheckJobItemContext jobItemContext = createJobItemContext();
-<a class="jxr_linenumber" name="L471" href="#L471">471</a>         ConsistencyCheckTasksRunner runner = <strong class="jxr_keyword">new</strong> ConsistencyCheckTasksRunner(jobItemContext);
-<a class="jxr_linenumber" name="L472" href="#L472">472</a>         PipelineJobManager jobManager = mock(PipelineJobManager.<strong class="jxr_keyword">class</strong>);
-<a class="jxr_linenumber" name="L473" href="#L473">473</a>         Plugins.getMemberAccessor().set(ConsistencyCheckTasksRunner.<strong class="jxr_keyword">class</strong>.getDeclaredField(<span class="jxr_string">"jobManager"</span>), runner, jobManager);
-<a class="jxr_linenumber" name="L474" href="#L474">474</a>         PipelineContextKey checkContextKey = <strong class="jxr_keyword">new</strong> PipelineContextKey(<span class="jxr_string">"check_db_null_checker"</span>, InstanceType.JDBC);
-<a class="jxr_linenumber" name="L475" href="#L475">475</a>         when(PipelineJobIdUtils.parseContextKey(CHECK_JOB_ID)).thenReturn(checkContextKey);
-<a class="jxr_linenumber" name="L476" href="#L476">476</a>         when(PipelineJobIdUtils.parseJobType(CHECK_JOB_ID)).thenReturn(<strong class="jxr_keyword">new</strong> ConsistencyCheckJobType());
-<a class="jxr_linenumber" name="L477" href="#L477">477</a>         PipelineGovernanceFacade governanceFacade = mock(PipelineGovernanceFacade.<strong class="jxr_keyword">class</strong>);
-<a class="jxr_linenumber" name="L478" href="#L478">478</a>         when(PipelineAPIFactory.getPipelineGovernanceFacade(checkContextKey)).thenReturn(governanceFacade);
-<a class="jxr_linenumber" name="L479" href="#L479">479</a>         PipelineJobItemFacade jobItemFacade = mock(PipelineJobItemFacade.<strong class="jxr_keyword">class</strong>);
-<a class="jxr_linenumber" name="L480" href="#L480">480</a>         PipelineJobItemProcessGovernanceRepository processRepository = mock(PipelineJobItemProcessGovernanceRepository.<strong class="jxr_keyword">class</strong>);
-<a class="jxr_linenumber" name="L481" href="#L481">481</a>         when(jobItemFacade.getProcess()).thenReturn(processRepository);
-<a class="jxr_linenumber" name="L482" href="#L482">482</a>         when(governanceFacade.getJobItemFacade()).thenReturn(jobItemFacade);
-<a class="jxr_linenumber" name="L483" href="#L483">483</a>         PipelineJobItemErrorMessageGovernanceRepository errorRepository = mock(PipelineJobItemErrorMessageGovernanceRepository.<strong class="jxr_keyword">class</strong>);
-<a class="jxr_linenumber" name="L484" href="#L484">484</a>         when(jobItemFacade.getErrorMessage()).thenReturn(errorRepository);
-<a class="jxr_linenumber" name="L485" href="#L485">485</a>         AtomicReference&lt;ExecuteCallback&gt; callbackRef = <strong class="jxr_keyword">new</strong> AtomicReference&lt;&gt;();
-<a class="jxr_linenumber" name="L486" href="#L486">486</a>         ConsistencyCheckProcessContext processContext = mock(ConsistencyCheckProcessContext.<strong class="jxr_keyword">class</strong>);
-<a class="jxr_linenumber" name="L487" href="#L487">487</a>         PipelineExecuteEngine executeEngine = mock(PipelineExecuteEngine.<strong class="jxr_keyword">class</strong>);
-<a class="jxr_linenumber" name="L488" href="#L488">488</a>         when(processContext.getConsistencyCheckExecuteEngine()).thenReturn(executeEngine);
-<a class="jxr_linenumber" name="L489" href="#L489">489</a>         Plugins.getMemberAccessor().set(ConsistencyCheckJobItemContext.<strong class="jxr_keyword">class</strong>.getDeclaredField(<span class="jxr_string">"processContext"</span>), jobItemContext, processContext);
-<a class="jxr_linenumber" name="L490" href="#L490">490</a>         when(executeEngine.submit(any(PipelineLifecycleRunnable.<strong class="jxr_keyword">class</strong>))).thenReturn(CompletableFuture.completedFuture(<strong class="jxr_keyword">null</strong>));
-<a class="jxr_linenumber" name="L491" href="#L491">491</a>         <strong class="jxr_keyword">try</strong> (MockedStatic&lt;PipelineExecuteEngine&gt; triggerMocked = mockStatic(PipelineExecuteEngine.<strong class="jxr_keyword">class</strong>)) {
-<a class="jxr_linenumber" name="L492" href="#L492">492</a>             triggerMocked.when(() -&gt; PipelineExecuteEngine.trigger(anyCollection(), any())).thenAnswer(invocation -&gt; {
-<a class="jxr_linenumber" name="L493" href="#L493">493</a>                 callbackRef.set(invocation.getArgument(1));
-<a class="jxr_linenumber" name="L494" href="#L494">494</a>                 <strong class="jxr_keyword">return</strong> <strong class="jxr_keyword">null</strong>;
-<a class="jxr_linenumber" name="L495" href="#L495">495</a>             });
-<a class="jxr_linenumber" name="L496" href="#L496">496</a>             runner.start();
-<a class="jxr_linenumber" name="L497" href="#L497">497</a>         }
-<a class="jxr_linenumber" name="L498" href="#L498">498</a>         ExecuteCallback callback = callbackRef.get();
-<a class="jxr_linenumber" name="L499" href="#L499">499</a>         RuntimeException failure = <strong class="jxr_keyword">new</strong> RuntimeException(<span class="jxr_string">"failure"</span>);
-<a class="jxr_linenumber" name="L500" href="#L500">500</a>         callback.onFailure(failure);
-<a class="jxr_linenumber" name="L501" href="#L501">501</a>         verify(errorRepository).update(CHECK_JOB_ID, 0, failure);
-<a class="jxr_linenumber" name="L502" href="#L502">502</a>         verify(jobManager).stop(CHECK_JOB_ID);
-<a class="jxr_linenumber" name="L503" href="#L503">503</a>     }
-<a class="jxr_linenumber" name="L504" href="#L504">504</a>     
-<a class="jxr_linenumber" name="L505" href="#L505">505</a>     @Test
-<a class="jxr_linenumber" name="L506" href="#L506">506</a>     <strong class="jxr_keyword">void</strong> assertStopWithoutConsistencyChecker() <strong class="jxr_keyword">throws</strong> ReflectiveOperationException {
-<a class="jxr_linenumber" name="L507" href="#L507">507</a>         ConsistencyCheckTasksRunner runner = <strong class="jxr_keyword">new</strong> ConsistencyCheckTasksRunner(createJobItemContext());
-<a class="jxr_linenumber" name="L508" href="#L508">508</a>         PipelineLifecycleRunnable checkExecutor = (PipelineLifecycleRunnable) Plugins.getMemberAccessor().get(ConsistencyCheckTasksRunner.<strong class="jxr_keyword">class</strong>.getDeclaredField(<span class="jxr_string">"checkExecutor"</span>), runner);
-<a class="jxr_linenumber" name="L509" href="#L509">509</a>         markLifecycleRunnableRunning(checkExecutor);
-<a class="jxr_linenumber" name="L510" href="#L510">510</a>         runner.stop();
-<a class="jxr_linenumber" name="L511" href="#L511">511</a>         assertTrue(runner.getJobItemContext().isStopping());
-<a class="jxr_linenumber" name="L512" href="#L512">512</a>     }
-<a class="jxr_linenumber" name="L513" href="#L513">513</a>     
-<a class="jxr_linenumber" name="L514" href="#L514">514</a>     <strong class="jxr_keyword">private</strong> ConsistencyCheckJobItemContext createJobItemContext() {
-<a class="jxr_linenumber" name="L515" href="#L515">515</a>         ConsistencyCheckJobConfiguration jobConfig = <strong class="jxr_keyword">new</strong> ConsistencyCheckJobConfiguration(CHECK_JOB_ID, PARENT_JOB_ID, <span class="jxr_string">"FIXTURE"</span>, <strong class="jxr_keyword">new</strong> Properties(), databaseType);
-<a class="jxr_linenumber" name="L516" href="#L516">516</a>         <strong class="jxr_keyword">return</strong> <strong class="jxr_keyword">new</strong> ConsistencyCheckJobItemContext(jobConfig, 0, JobStatus.RUNNING, <strong class="jxr_keyword">null</strong>);
-<a class="jxr_linenumber" name="L517" href="#L517">517</a>     }
-<a class="jxr_linenumber" name="L518" href="#L518">518</a>     
-<a class="jxr_linenumber" name="L519" href="#L519">519</a>     @SuppressWarnings(<span class="jxr_string">"unchecked"</span>)
-<a class="jxr_linenumber" name="L520" href="#L520">520</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> markLifecycleRunnableRunning(<strong class="jxr_keyword">final</strong> PipelineLifecycleRunnable runnable) <strong class="jxr_keyword">throws</strong> ReflectiveOperationException {
-<a class="jxr_linenumber" name="L521" href="#L521">521</a>         AtomicReference&lt;Boolean&gt; running = (AtomicReference&lt;Boolean&gt;) Plugins.getMemberAccessor().get(AbstractPipelineLifecycleRunnable.<strong class="jxr_keyword">class</strong>.getDeclaredField(<span class="jxr_string">"running"</span>), runnable);
-<a class="jxr_linenumber" name="L522" href="#L522">522</a>         running.set(<strong class="jxr_keyword">true</strong>);
-<a class="jxr_linenumber" name="L523" href="#L523">523</a>         Plugins.getMemberAccessor().set(AbstractPipelineLifecycleRunnable.<strong class="jxr_keyword">class</strong>.getDeclaredField(<span class="jxr_string">"startTimeMillis"</span>), runnable, System.currentTimeMillis());
-<a class="jxr_linenumber" name="L524" href="#L524">524</a>     }
-<a class="jxr_linenumber" name="L525" href="#L525">525</a> }
+<a class="jxr_linenumber" name="L435" href="#L435">435</a>         Plugins.getMemberAccessor().set(ConsistencyCheckTasksRunner.<strong class="jxr_keyword">class</strong>.getDeclaredField(<span class="jxr_string">"consistencyChecker"</span>), runner, <strong class="jxr_keyword">new</strong> AtomicReference&lt;&gt;(checker));
+<a class="jxr_linenumber" name="L436" href="#L436">436</a>         PipelineContextKey checkContextKey = <strong class="jxr_keyword">new</strong> PipelineContextKey(<span class="jxr_string">"check_db"</span>, InstanceType.JDBC);
+<a class="jxr_linenumber" name="L437" href="#L437">437</a>         when(PipelineJobIdUtils.parseContextKey(CHECK_JOB_ID)).thenReturn(checkContextKey);
+<a class="jxr_linenumber" name="L438" href="#L438">438</a>         when(PipelineJobIdUtils.parseJobType(CHECK_JOB_ID)).thenReturn(<strong class="jxr_keyword">new</strong> ConsistencyCheckJobType());
+<a class="jxr_linenumber" name="L439" href="#L439">439</a>         PipelineGovernanceFacade governanceFacade = mock(PipelineGovernanceFacade.<strong class="jxr_keyword">class</strong>);
+<a class="jxr_linenumber" name="L440" href="#L440">440</a>         when(PipelineAPIFactory.getPipelineGovernanceFacade(checkContextKey)).thenReturn(governanceFacade);
+<a class="jxr_linenumber" name="L441" href="#L441">441</a>         PipelineJobItemFacade jobItemFacade = mock(PipelineJobItemFacade.<strong class="jxr_keyword">class</strong>);
+<a class="jxr_linenumber" name="L442" href="#L442">442</a>         when(governanceFacade.getJobItemFacade()).thenReturn(jobItemFacade);
+<a class="jxr_linenumber" name="L443" href="#L443">443</a>         PipelineJobItemErrorMessageGovernanceRepository errorRepository = mock(PipelineJobItemErrorMessageGovernanceRepository.<strong class="jxr_keyword">class</strong>);
+<a class="jxr_linenumber" name="L444" href="#L444">444</a>         PipelineJobItemProcessGovernanceRepository processRepository = mock(PipelineJobItemProcessGovernanceRepository.<strong class="jxr_keyword">class</strong>);
+<a class="jxr_linenumber" name="L445" href="#L445">445</a>         when(jobItemFacade.getProcess()).thenReturn(processRepository);
+<a class="jxr_linenumber" name="L446" href="#L446">446</a>         when(jobItemFacade.getErrorMessage()).thenReturn(errorRepository);
+<a class="jxr_linenumber" name="L447" href="#L447">447</a>         AtomicReference&lt;ExecuteCallback&gt; callbackRef = <strong class="jxr_keyword">new</strong> AtomicReference&lt;&gt;();
+<a class="jxr_linenumber" name="L448" href="#L448">448</a>         ConsistencyCheckProcessContext processContext = mock(ConsistencyCheckProcessContext.<strong class="jxr_keyword">class</strong>);
+<a class="jxr_linenumber" name="L449" href="#L449">449</a>         PipelineExecuteEngine executeEngine = mock(PipelineExecuteEngine.<strong class="jxr_keyword">class</strong>);
+<a class="jxr_linenumber" name="L450" href="#L450">450</a>         when(processContext.getConsistencyCheckExecuteEngine()).thenReturn(executeEngine);
+<a class="jxr_linenumber" name="L451" href="#L451">451</a>         Plugins.getMemberAccessor().set(ConsistencyCheckJobItemContext.<strong class="jxr_keyword">class</strong>.getDeclaredField(<span class="jxr_string">"processContext"</span>), jobItemContext, processContext);
+<a class="jxr_linenumber" name="L452" href="#L452">452</a>         when(executeEngine.submit(any(PipelineLifecycleRunnable.<strong class="jxr_keyword">class</strong>))).thenReturn(CompletableFuture.completedFuture(<strong class="jxr_keyword">null</strong>));
+<a class="jxr_linenumber" name="L453" href="#L453">453</a>         <strong class="jxr_keyword">try</strong> (MockedStatic&lt;PipelineExecuteEngine&gt; triggerMocked = mockStatic(PipelineExecuteEngine.<strong class="jxr_keyword">class</strong>)) {
+<a class="jxr_linenumber" name="L454" href="#L454">454</a>             triggerMocked.when(() -&gt; PipelineExecuteEngine.trigger(anyCollection(), any())).thenAnswer(invocation -&gt; {
+<a class="jxr_linenumber" name="L455" href="#L455">455</a>                 callbackRef.set(invocation.getArgument(1));
+<a class="jxr_linenumber" name="L456" href="#L456">456</a>                 <strong class="jxr_keyword">return</strong> <strong class="jxr_keyword">null</strong>;
+<a class="jxr_linenumber" name="L457" href="#L457">457</a>             });
+<a class="jxr_linenumber" name="L458" href="#L458">458</a>             runner.start();
+<a class="jxr_linenumber" name="L459" href="#L459">459</a>         }
+<a class="jxr_linenumber" name="L460" href="#L460">460</a>         ExecuteCallback callback = callbackRef.get();
+<a class="jxr_linenumber" name="L461" href="#L461">461</a>         RuntimeException failure = <strong class="jxr_keyword">new</strong> RuntimeException(<span class="jxr_string">"failure"</span>);
+<a class="jxr_linenumber" name="L462" href="#L462">462</a>         callback.onFailure(failure);
+<a class="jxr_linenumber" name="L463" href="#L463">463</a>         verify(errorRepository).update(CHECK_JOB_ID, 0, failure);
+<a class="jxr_linenumber" name="L464" href="#L464">464</a>         verify(jobManager).stop(CHECK_JOB_ID);
+<a class="jxr_linenumber" name="L465" href="#L465">465</a>     }
+<a class="jxr_linenumber" name="L466" href="#L466">466</a>     
+<a class="jxr_linenumber" name="L467" href="#L467">467</a>     @Test
+<a class="jxr_linenumber" name="L468" href="#L468">468</a>     <strong class="jxr_keyword">void</strong> assertOnFailurePersistErrorWhenCheckerAbsent() <strong class="jxr_keyword">throws</strong> ReflectiveOperationException {
+<a class="jxr_linenumber" name="L469" href="#L469">469</a>         ConsistencyCheckJobItemContext jobItemContext = createJobItemContext();
+<a class="jxr_linenumber" name="L470" href="#L470">470</a>         ConsistencyCheckTasksRunner runner = <strong class="jxr_keyword">new</strong> ConsistencyCheckTasksRunner(jobItemContext);
+<a class="jxr_linenumber" name="L471" href="#L471">471</a>         PipelineJobManager jobManager = mock(PipelineJobManager.<strong class="jxr_keyword">class</strong>);
+<a class="jxr_linenumber" name="L472" href="#L472">472</a>         Plugins.getMemberAccessor().set(ConsistencyCheckTasksRunner.<strong class="jxr_keyword">class</strong>.getDeclaredField(<span class="jxr_string">"jobManager"</span>), runner, jobManager);
+<a class="jxr_linenumber" name="L473" href="#L473">473</a>         PipelineContextKey checkContextKey = <strong class="jxr_keyword">new</strong> PipelineContextKey(<span class="jxr_string">"check_db_null_checker"</span>, InstanceType.JDBC);
+<a class="jxr_linenumber" name="L474" href="#L474">474</a>         when(PipelineJobIdUtils.parseContextKey(CHECK_JOB_ID)).thenReturn(checkContextKey);
+<a class="jxr_linenumber" name="L475" href="#L475">475</a>         when(PipelineJobIdUtils.parseJobType(CHECK_JOB_ID)).thenReturn(<strong class="jxr_keyword">new</strong> ConsistencyCheckJobType());
+<a class="jxr_linenumber" name="L476" href="#L476">476</a>         PipelineGovernanceFacade governanceFacade = mock(PipelineGovernanceFacade.<strong class="jxr_keyword">class</strong>);
+<a class="jxr_linenumber" name="L477" href="#L477">477</a>         when(PipelineAPIFactory.getPipelineGovernanceFacade(checkContextKey)).thenReturn(governanceFacade);
+<a class="jxr_linenumber" name="L478" href="#L478">478</a>         PipelineJobItemFacade jobItemFacade = mock(PipelineJobItemFacade.<strong class="jxr_keyword">class</strong>);
+<a class="jxr_linenumber" name="L479" href="#L479">479</a>         PipelineJobItemProcessGovernanceRepository processRepository = mock(PipelineJobItemProcessGovernanceRepository.<strong class="jxr_keyword">class</strong>);
+<a class="jxr_linenumber" name="L480" href="#L480">480</a>         when(jobItemFacade.getProcess()).thenReturn(processRepository);
+<a class="jxr_linenumber" name="L481" href="#L481">481</a>         when(governanceFacade.getJobItemFacade()).thenReturn(jobItemFacade);
+<a class="jxr_linenumber" name="L482" href="#L482">482</a>         PipelineJobItemErrorMessageGovernanceRepository errorRepository = mock(PipelineJobItemErrorMessageGovernanceRepository.<strong class="jxr_keyword">class</strong>);
+<a class="jxr_linenumber" name="L483" href="#L483">483</a>         when(jobItemFacade.getErrorMessage()).thenReturn(errorRepository);
+<a class="jxr_linenumber" name="L484" href="#L484">484</a>         AtomicReference&lt;ExecuteCallback&gt; callbackRef = <strong class="jxr_keyword">new</strong> AtomicReference&lt;&gt;();
+<a class="jxr_linenumber" name="L485" href="#L485">485</a>         ConsistencyCheckProcessContext processContext = mock(ConsistencyCheckProcessContext.<strong class="jxr_keyword">class</strong>);
+<a class="jxr_linenumber" name="L486" href="#L486">486</a>         PipelineExecuteEngine executeEngine = mock(PipelineExecuteEngine.<strong class="jxr_keyword">class</strong>);
+<a class="jxr_linenumber" name="L487" href="#L487">487</a>         when(processContext.getConsistencyCheckExecuteEngine()).thenReturn(executeEngine);
+<a class="jxr_linenumber" name="L488" href="#L488">488</a>         Plugins.getMemberAccessor().set(ConsistencyCheckJobItemContext.<strong class="jxr_keyword">class</strong>.getDeclaredField(<span class="jxr_string">"processContext"</span>), jobItemContext, processContext);
+<a class="jxr_linenumber" name="L489" href="#L489">489</a>         when(executeEngine.submit(any(PipelineLifecycleRunnable.<strong class="jxr_keyword">class</strong>))).thenReturn(CompletableFuture.completedFuture(<strong class="jxr_keyword">null</strong>));
+<a class="jxr_linenumber" name="L490" href="#L490">490</a>         <strong class="jxr_keyword">try</strong> (MockedStatic&lt;PipelineExecuteEngine&gt; triggerMocked = mockStatic(PipelineExecuteEngine.<strong class="jxr_keyword">class</strong>)) {
+<a class="jxr_linenumber" name="L491" href="#L491">491</a>             triggerMocked.when(() -&gt; PipelineExecuteEngine.trigger(anyCollection(), any())).thenAnswer(invocation -&gt; {
+<a class="jxr_linenumber" name="L492" href="#L492">492</a>                 callbackRef.set(invocation.getArgument(1));
+<a class="jxr_linenumber" name="L493" href="#L493">493</a>                 <strong class="jxr_keyword">return</strong> <strong class="jxr_keyword">null</strong>;
+<a class="jxr_linenumber" name="L494" href="#L494">494</a>             });
+<a class="jxr_linenumber" name="L495" href="#L495">495</a>             runner.start();
+<a class="jxr_linenumber" name="L496" href="#L496">496</a>         }
+<a class="jxr_linenumber" name="L497" href="#L497">497</a>         ExecuteCallback callback = callbackRef.get();
+<a class="jxr_linenumber" name="L498" href="#L498">498</a>         RuntimeException failure = <strong class="jxr_keyword">new</strong> RuntimeException(<span class="jxr_string">"failure"</span>);
+<a class="jxr_linenumber" name="L499" href="#L499">499</a>         callback.onFailure(failure);
+<a class="jxr_linenumber" name="L500" href="#L500">500</a>         verify(errorRepository).update(CHECK_JOB_ID, 0, failure);
+<a class="jxr_linenumber" name="L501" href="#L501">501</a>         verify(jobManager).stop(CHECK_JOB_ID);
+<a class="jxr_linenumber" name="L502" href="#L502">502</a>     }
+<a class="jxr_linenumber" name="L503" href="#L503">503</a>     
+<a class="jxr_linenumber" name="L504" href="#L504">504</a>     @Test
+<a class="jxr_linenumber" name="L505" href="#L505">505</a>     <strong class="jxr_keyword">void</strong> assertStopWithoutConsistencyChecker() <strong class="jxr_keyword">throws</strong> ReflectiveOperationException {
+<a class="jxr_linenumber" name="L506" href="#L506">506</a>         ConsistencyCheckTasksRunner runner = <strong class="jxr_keyword">new</strong> ConsistencyCheckTasksRunner(createJobItemContext());
+<a class="jxr_linenumber" name="L507" href="#L507">507</a>         PipelineLifecycleRunnable checkExecutor = (PipelineLifecycleRunnable) Plugins.getMemberAccessor().get(ConsistencyCheckTasksRunner.<strong class="jxr_keyword">class</strong>.getDeclaredField(<span class="jxr_string">"checkExecutor"</span>), runner);
+<a class="jxr_linenumber" name="L508" href="#L508">508</a>         markLifecycleRunnableRunning(checkExecutor);
+<a class="jxr_linenumber" name="L509" href="#L509">509</a>         runner.stop();
+<a class="jxr_linenumber" name="L510" href="#L510">510</a>         assertTrue(runner.getJobItemContext().isStopping());
+<a class="jxr_linenumber" name="L511" href="#L511">511</a>     }
+<a class="jxr_linenumber" name="L512" href="#L512">512</a>     
+<a class="jxr_linenumber" name="L513" href="#L513">513</a>     <strong class="jxr_keyword">private</strong> ConsistencyCheckJobItemContext createJobItemContext() {
+<a class="jxr_linenumber" name="L514" href="#L514">514</a>         ConsistencyCheckJobConfiguration jobConfig = <strong class="jxr_keyword">new</strong> ConsistencyCheckJobConfiguration(CHECK_JOB_ID, PARENT_JOB_ID, <span class="jxr_string">"FIXTURE"</span>, <strong class="jxr_keyword">new</strong> Properties(), databaseType);
+<a class="jxr_linenumber" name="L515" href="#L515">515</a>         <strong class="jxr_keyword">return</strong> <strong class="jxr_keyword">new</strong> ConsistencyCheckJobItemContext(jobConfig, 0, JobStatus.RUNNING, <strong class="jxr_keyword">null</strong>);
+<a class="jxr_linenumber" name="L516" href="#L516">516</a>     }
+<a class="jxr_linenumber" name="L517" href="#L517">517</a>     
+<a class="jxr_linenumber" name="L518" href="#L518">518</a>     @SuppressWarnings(<span class="jxr_string">"unchecked"</span>)
+<a class="jxr_linenumber" name="L519" href="#L519">519</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> markLifecycleRunnableRunning(<strong class="jxr_keyword">final</strong> PipelineLifecycleRunnable runnable) <strong class="jxr_keyword">throws</strong> ReflectiveOperationException {
+<a class="jxr_linenumber" name="L520" href="#L520">520</a>         AtomicReference&lt;Boolean&gt; running = (AtomicReference&lt;Boolean&gt;) Plugins.getMemberAccessor().get(AbstractPipelineLifecycleRunnable.<strong class="jxr_keyword">class</strong>.getDeclaredField(<span class="jxr_string">"running"</span>), runnable);
+<a class="jxr_linenumber" name="L521" href="#L521">521</a>         running.set(<strong class="jxr_keyword">true</strong>);
+<a class="jxr_linenumber" name="L522" href="#L522">522</a>         Plugins.getMemberAccessor().set(AbstractPipelineLifecycleRunnable.<strong class="jxr_keyword">class</strong>.getDeclaredField(<span class="jxr_string">"startTimeMillis"</span>), runnable, System.currentTimeMillis());
+<a class="jxr_linenumber" name="L523" href="#L523">523</a>     }
+<a class="jxr_linenumber" name="L524" href="#L524">524</a> }
 </pre>
 <hr/>
 <div id="footer">Copyright &#169; 2026 <a href="https://www.apache.org/">The Apache Software Foundation</a>. All rights reserved.</div>

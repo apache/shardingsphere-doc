@@ -281,188 +281,187 @@
 <a class="jxr_linenumber" name="L273" href="#L273">273</a>         AuthorityRule authorityRule = mock(AuthorityRule.<strong class="jxr_keyword">class</strong>);
 <a class="jxr_linenumber" name="L274" href="#L274">274</a>         ShardingSphereUser user = <strong class="jxr_keyword">new</strong> ShardingSphereUser(USERNAME, PASSWORD, <span class="jxr_string">""</span>);
 <a class="jxr_linenumber" name="L275" href="#L275">275</a>         ShardingSpherePrivileges privileges = mock(ShardingSpherePrivileges.<strong class="jxr_keyword">class</strong>);
-<a class="jxr_linenumber" name="L276" href="#L276">276</a>         when(privileges.hasPrivileges(DATABASE_NAME)).thenReturn(false);
-<a class="jxr_linenumber" name="L277" href="#L277">277</a>         when(authorityRule.findUser(any(Grantee.<strong class="jxr_keyword">class</strong>))).thenReturn(Optional.of(user));
-<a class="jxr_linenumber" name="L278" href="#L278">278</a>         when(authorityRule.findPrivileges(any(Grantee.<strong class="jxr_keyword">class</strong>))).thenReturn(Optional.of(privileges));
-<a class="jxr_linenumber" name="L279" href="#L279">279</a>         when(authorityRule.getAuthenticatorType(user)).thenReturn(PostgreSQLAuthenticationMethod.MD5.getMethodName());
-<a class="jxr_linenumber" name="L280" href="#L280">280</a>         MetaDataContexts metaDataContexts = createMetaDataContexts(authorityRule, <strong class="jxr_keyword">true</strong>, DATABASE_NAME);
-<a class="jxr_linenumber" name="L281" href="#L281">281</a>         ContextManager contextManager = mockContextManager(metaDataContexts);
-<a class="jxr_linenumber" name="L282" href="#L282">282</a>         when(ProxyContext.getInstance().getContextManager()).thenReturn(contextManager);
-<a class="jxr_linenumber" name="L283" href="#L283">283</a>         authenticationEngine.authenticate(channelHandlerContext, createStartupPayload(USERNAME, DATABASE_NAME));
-<a class="jxr_linenumber" name="L284" href="#L284">284</a>         byte[] md5Salt = getMd5Salt(authenticationEngine);
-<a class="jxr_linenumber" name="L285" href="#L285">285</a>         PostgreSQLPacketPayload passwordPayload = createPasswordMessage(createMd5Digest(USERNAME, PASSWORD, md5Salt));
-<a class="jxr_linenumber" name="L286" href="#L286">286</a>         assertThrows(PrivilegeNotGrantedException.<strong class="jxr_keyword">class</strong>, () -&gt; authenticationEngine.authenticate(channelHandlerContext, passwordPayload));
-<a class="jxr_linenumber" name="L287" href="#L287">287</a>     }
-<a class="jxr_linenumber" name="L288" href="#L288">288</a>     
-<a class="jxr_linenumber" name="L289" href="#L289">289</a>     @Test
-<a class="jxr_linenumber" name="L290" href="#L290">290</a>     <strong class="jxr_keyword">void</strong> assertLoginWithAuthorizedDatabase() {
-<a class="jxr_linenumber" name="L291" href="#L291">291</a>         PostgreSQLPacketPayload payload = createStartupPayload(USERNAME, DATABASE_NAME);
-<a class="jxr_linenumber" name="L292" href="#L292">292</a>         AuthorityRule authorityRule = createAuthorityRule(<strong class="jxr_keyword">new</strong> UserConfiguration(USERNAME, PASSWORD, <span class="jxr_string">""</span>, <strong class="jxr_keyword">null</strong>, false), Collections.emptyMap(), <strong class="jxr_keyword">null</strong>);
-<a class="jxr_linenumber" name="L293" href="#L293">293</a>         MetaDataContexts metaDataContexts = createMetaDataContexts(authorityRule, <strong class="jxr_keyword">true</strong>, DATABASE_NAME);
-<a class="jxr_linenumber" name="L294" href="#L294">294</a>         ContextManager contextManager = mockContextManager(metaDataContexts);
-<a class="jxr_linenumber" name="L295" href="#L295">295</a>         when(ProxyContext.getInstance().getContextManager()).thenReturn(contextManager);
-<a class="jxr_linenumber" name="L296" href="#L296">296</a>         authenticationEngine.authenticate(channelHandlerContext, payload);
-<a class="jxr_linenumber" name="L297" href="#L297">297</a>         byte[] md5Salt = getMd5Salt(authenticationEngine);
-<a class="jxr_linenumber" name="L298" href="#L298">298</a>         PostgreSQLPacketPayload passwordPayload = createPasswordMessage(createMd5Digest(USERNAME, PASSWORD, md5Salt));
-<a class="jxr_linenumber" name="L299" href="#L299">299</a>         AuthenticationResult actual = authenticationEngine.authenticate(channelHandlerContext, passwordPayload);
-<a class="jxr_linenumber" name="L300" href="#L300">300</a>         verify(channelHandlerContext).write(any(PostgreSQLAuthenticationOKPacket.<strong class="jxr_keyword">class</strong>));
-<a class="jxr_linenumber" name="L301" href="#L301">301</a>         verify(channelHandlerContext).writeAndFlush(PostgreSQLReadyForQueryPacket.NOT_IN_TRANSACTION);
-<a class="jxr_linenumber" name="L302" href="#L302">302</a>         assertTrue(actual.isFinished());
-<a class="jxr_linenumber" name="L303" href="#L303">303</a>     }
-<a class="jxr_linenumber" name="L304" href="#L304">304</a>     
-<a class="jxr_linenumber" name="L305" href="#L305">305</a>     @Test
-<a class="jxr_linenumber" name="L306" href="#L306">306</a>     <strong class="jxr_keyword">void</strong> assertLoginWithNullDatabase() {
-<a class="jxr_linenumber" name="L307" href="#L307">307</a>         PostgreSQLPacketPayload payload = createStartupPayload(USERNAME, <strong class="jxr_keyword">null</strong>);
-<a class="jxr_linenumber" name="L308" href="#L308">308</a>         AuthorityRule authorityRule = createAuthorityRule(<strong class="jxr_keyword">new</strong> UserConfiguration(USERNAME, PASSWORD, <span class="jxr_string">""</span>, <strong class="jxr_keyword">null</strong>, false), Collections.emptyMap(), <strong class="jxr_keyword">null</strong>);
-<a class="jxr_linenumber" name="L309" href="#L309">309</a>         MetaDataContexts metaDataContexts = createMetaDataContexts(authorityRule, false, <strong class="jxr_keyword">null</strong>);
-<a class="jxr_linenumber" name="L310" href="#L310">310</a>         ContextManager contextManager = mockContextManager(metaDataContexts);
-<a class="jxr_linenumber" name="L311" href="#L311">311</a>         when(ProxyContext.getInstance().getContextManager()).thenReturn(contextManager);
-<a class="jxr_linenumber" name="L312" href="#L312">312</a>         authenticationEngine.authenticate(channelHandlerContext, payload);
-<a class="jxr_linenumber" name="L313" href="#L313">313</a>         byte[] md5Salt = getMd5Salt(authenticationEngine);
-<a class="jxr_linenumber" name="L314" href="#L314">314</a>         PostgreSQLPacketPayload passwordPayload = createPasswordMessage(createMd5Digest(USERNAME, PASSWORD, md5Salt));
-<a class="jxr_linenumber" name="L315" href="#L315">315</a>         AuthenticationResult actual = authenticationEngine.authenticate(channelHandlerContext, passwordPayload);
-<a class="jxr_linenumber" name="L316" href="#L316">316</a>         verify(channelHandlerContext).write(any(PostgreSQLAuthenticationOKPacket.<strong class="jxr_keyword">class</strong>));
-<a class="jxr_linenumber" name="L317" href="#L317">317</a>         verify(channelHandlerContext).writeAndFlush(PostgreSQLReadyForQueryPacket.NOT_IN_TRANSACTION);
-<a class="jxr_linenumber" name="L318" href="#L318">318</a>         assertTrue(actual.isFinished());
-<a class="jxr_linenumber" name="L319" href="#L319">319</a>     }
-<a class="jxr_linenumber" name="L320" href="#L320">320</a>     
-<a class="jxr_linenumber" name="L321" href="#L321">321</a>     @ParameterizedTest(name = <span class="jxr_string">"{0}"</span>)
-<a class="jxr_linenumber" name="L322" href="#L322">322</a>     @MethodSource(<span class="jxr_string">"getClientEncodings"</span>)
-<a class="jxr_linenumber" name="L323" href="#L323">323</a>     <strong class="jxr_keyword">void</strong> assertStartupNormalizesClientEncoding(<strong class="jxr_keyword">final</strong> String name, @Nullable <strong class="jxr_keyword">final</strong> String clientEncoding) <strong class="jxr_keyword">throws</strong> ReflectiveOperationException {
-<a class="jxr_linenumber" name="L324" href="#L324">324</a>         assertAuthenticateAndClientEncodingParameterStatus(USERNAME, DATABASE_NAME, clientEncoding);
-<a class="jxr_linenumber" name="L325" href="#L325">325</a>         verify(charsetAttribute).set(StandardCharsets.UTF_8);
-<a class="jxr_linenumber" name="L326" href="#L326">326</a>     }
-<a class="jxr_linenumber" name="L327" href="#L327">327</a>     
-<a class="jxr_linenumber" name="L328" href="#L328">328</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">static</strong> Stream&lt;Arguments&gt; getClientEncodings() {
-<a class="jxr_linenumber" name="L329" href="#L329">329</a>         <strong class="jxr_keyword">return</strong> Stream.of(Arguments.of(<span class="jxr_string">"default encoding"</span>, <strong class="jxr_keyword">null</strong>), Arguments.of(<span class="jxr_string">"UTF-8 alias"</span>, <span class="jxr_string">"UTF-8"</span>), Arguments.of(<span class="jxr_string">"UNICODE alias"</span>, <span class="jxr_string">"UNICODE"</span>));
-<a class="jxr_linenumber" name="L330" href="#L330">330</a>     }
-<a class="jxr_linenumber" name="L331" href="#L331">331</a>     
-<a class="jxr_linenumber" name="L332" href="#L332">332</a>     @Test
-<a class="jxr_linenumber" name="L333" href="#L333">333</a>     <strong class="jxr_keyword">void</strong> assertStartupNormalizesUnicodeAliasUnderTurkishLocale() <strong class="jxr_keyword">throws</strong> ReflectiveOperationException {
-<a class="jxr_linenumber" name="L334" href="#L334">334</a>         Locale originalLocale = Locale.getDefault();
-<a class="jxr_linenumber" name="L335" href="#L335">335</a>         <strong class="jxr_keyword">try</strong> {
-<a class="jxr_linenumber" name="L336" href="#L336">336</a>             Locale.setDefault(<strong class="jxr_keyword">new</strong> Locale(<span class="jxr_string">"tr"</span>, <span class="jxr_string">"TR"</span>));
-<a class="jxr_linenumber" name="L337" href="#L337">337</a>             assertAuthenticateAndClientEncodingParameterStatus(USERNAME, DATABASE_NAME, <span class="jxr_string">"UNICODE"</span>);
-<a class="jxr_linenumber" name="L338" href="#L338">338</a>             verify(charsetAttribute).set(StandardCharsets.UTF_8);
-<a class="jxr_linenumber" name="L339" href="#L339">339</a>         } <strong class="jxr_keyword">finally</strong> {
-<a class="jxr_linenumber" name="L340" href="#L340">340</a>             Locale.setDefault(originalLocale);
-<a class="jxr_linenumber" name="L341" href="#L341">341</a>         }
-<a class="jxr_linenumber" name="L342" href="#L342">342</a>     }
-<a class="jxr_linenumber" name="L343" href="#L343">343</a>     
-<a class="jxr_linenumber" name="L344" href="#L344">344</a>     <strong class="jxr_keyword">private</strong> ByteBuf createByteBuf(<strong class="jxr_keyword">final</strong> <strong class="jxr_keyword">int</strong> initialCapacity, <strong class="jxr_keyword">final</strong> <strong class="jxr_keyword">int</strong> maxCapacity) {
-<a class="jxr_linenumber" name="L345" href="#L345">345</a>         <strong class="jxr_keyword">return</strong> <strong class="jxr_keyword">new</strong> UnpooledHeapByteBuf(UnpooledByteBufAllocator.DEFAULT, initialCapacity, maxCapacity);
-<a class="jxr_linenumber" name="L346" href="#L346">346</a>     }
-<a class="jxr_linenumber" name="L347" href="#L347">347</a>     
-<a class="jxr_linenumber" name="L348" href="#L348">348</a>     <strong class="jxr_keyword">private</strong> PostgreSQLPacketPayload createStartupPayload(<strong class="jxr_keyword">final</strong> String username, <strong class="jxr_keyword">final</strong> String databaseName) {
-<a class="jxr_linenumber" name="L349" href="#L349">349</a>         <strong class="jxr_keyword">return</strong> createStartupPayload(username, databaseName, <span class="jxr_string">"UTF8"</span>);
-<a class="jxr_linenumber" name="L350" href="#L350">350</a>     }
-<a class="jxr_linenumber" name="L351" href="#L351">351</a>     
-<a class="jxr_linenumber" name="L352" href="#L352">352</a>     <strong class="jxr_keyword">private</strong> PostgreSQLPacketPayload createStartupPayload(<strong class="jxr_keyword">final</strong> String username, <strong class="jxr_keyword">final</strong> String databaseName, <strong class="jxr_keyword">final</strong> String clientEncoding) {
-<a class="jxr_linenumber" name="L353" href="#L353">353</a>         PostgreSQLPacketPayload payload = <strong class="jxr_keyword">new</strong> PostgreSQLPacketPayload(createByteBuf(32, 256), StandardCharsets.UTF_8);
-<a class="jxr_linenumber" name="L354" href="#L354">354</a>         payload.writeInt4(64);
-<a class="jxr_linenumber" name="L355" href="#L355">355</a>         payload.writeInt4(196608);
-<a class="jxr_linenumber" name="L356" href="#L356">356</a>         payload.writeStringNul(<span class="jxr_string">"user"</span>);
-<a class="jxr_linenumber" name="L357" href="#L357">357</a>         payload.writeStringNul(username);
-<a class="jxr_linenumber" name="L358" href="#L358">358</a>         <strong class="jxr_keyword">if</strong> (<strong class="jxr_keyword">null</strong> != databaseName) {
-<a class="jxr_linenumber" name="L359" href="#L359">359</a>             payload.writeStringNul(<span class="jxr_string">"database"</span>);
-<a class="jxr_linenumber" name="L360" href="#L360">360</a>             payload.writeStringNul(databaseName);
-<a class="jxr_linenumber" name="L361" href="#L361">361</a>         }
-<a class="jxr_linenumber" name="L362" href="#L362">362</a>         <strong class="jxr_keyword">if</strong> (<strong class="jxr_keyword">null</strong> != clientEncoding) {
-<a class="jxr_linenumber" name="L363" href="#L363">363</a>             payload.writeStringNul(<span class="jxr_string">"client_encoding"</span>);
-<a class="jxr_linenumber" name="L364" href="#L364">364</a>             payload.writeStringNul(clientEncoding);
-<a class="jxr_linenumber" name="L365" href="#L365">365</a>         }
-<a class="jxr_linenumber" name="L366" href="#L366">366</a>         <strong class="jxr_keyword">return</strong> payload;
-<a class="jxr_linenumber" name="L367" href="#L367">367</a>     }
-<a class="jxr_linenumber" name="L368" href="#L368">368</a>     
-<a class="jxr_linenumber" name="L369" href="#L369">369</a>     <strong class="jxr_keyword">private</strong> PostgreSQLPacketPayload createStartupPayloadWithConnectionAttributes() {
-<a class="jxr_linenumber" name="L370" href="#L370">370</a>         PostgreSQLPacketPayload result = createStartupPayload(USERNAME, DATABASE_NAME);
-<a class="jxr_linenumber" name="L371" href="#L371">371</a>         result.writeStringNul(<span class="jxr_string">"application_name"</span>);
-<a class="jxr_linenumber" name="L372" href="#L372">372</a>         result.writeStringNul(<span class="jxr_string">"foo_app"</span>);
-<a class="jxr_linenumber" name="L373" href="#L373">373</a>         <strong class="jxr_keyword">return</strong> result;
-<a class="jxr_linenumber" name="L374" href="#L374">374</a>     }
-<a class="jxr_linenumber" name="L375" href="#L375">375</a>     
-<a class="jxr_linenumber" name="L376" href="#L376">376</a>     <strong class="jxr_keyword">private</strong> PostgreSQLPacketPayload createPasswordMessage(<strong class="jxr_keyword">final</strong> String digest) {
-<a class="jxr_linenumber" name="L377" href="#L377">377</a>         PostgreSQLPacketPayload payload = <strong class="jxr_keyword">new</strong> PostgreSQLPacketPayload(createByteBuf(16, 128), StandardCharsets.UTF_8);
-<a class="jxr_linenumber" name="L378" href="#L378">378</a>         payload.writeInt1('p');
-<a class="jxr_linenumber" name="L379" href="#L379">379</a>         payload.writeInt4(4 + digest.length() + 1);
-<a class="jxr_linenumber" name="L380" href="#L380">380</a>         payload.writeStringNul(digest);
-<a class="jxr_linenumber" name="L381" href="#L381">381</a>         <strong class="jxr_keyword">return</strong> payload;
-<a class="jxr_linenumber" name="L382" href="#L382">382</a>     }
-<a class="jxr_linenumber" name="L383" href="#L383">383</a>     
-<a class="jxr_linenumber" name="L384" href="#L384">384</a>     <strong class="jxr_keyword">private</strong> ContextManager mockContextManager(<strong class="jxr_keyword">final</strong> MetaDataContexts metaDataContexts) {
-<a class="jxr_linenumber" name="L385" href="#L385">385</a>         ContextManager result = mock(ContextManager.<strong class="jxr_keyword">class</strong>);
-<a class="jxr_linenumber" name="L386" href="#L386">386</a>         when(result.getMetaDataContexts()).thenReturn(metaDataContexts);
-<a class="jxr_linenumber" name="L387" href="#L387">387</a>         <strong class="jxr_keyword">return</strong> result;
-<a class="jxr_linenumber" name="L388" href="#L388">388</a>     }
-<a class="jxr_linenumber" name="L389" href="#L389">389</a>     
-<a class="jxr_linenumber" name="L390" href="#L390">390</a>     <strong class="jxr_keyword">private</strong> MetaDataContexts createMetaDataContexts(<strong class="jxr_keyword">final</strong> AuthorityRule authorityRule, <strong class="jxr_keyword">final</strong> <strong class="jxr_keyword">boolean</strong> containsDatabase, <strong class="jxr_keyword">final</strong> String databaseName) {
-<a class="jxr_linenumber" name="L391" href="#L391">391</a>         RuleMetaData ruleMetaData = <strong class="jxr_keyword">new</strong> RuleMetaData(Collections.singleton(authorityRule));
-<a class="jxr_linenumber" name="L392" href="#L392">392</a>         ShardingSphereMetaData metaData = <strong class="jxr_keyword">new</strong> ShardingSphereMetaData(containsDatabase &amp;&amp; <strong class="jxr_keyword">null</strong> != databaseName ? Collections.singleton(createDatabase(databaseName)) : Collections.emptyList(),
-<a class="jxr_linenumber" name="L393" href="#L393">393</a>                 mock(ResourceMetaData.<strong class="jxr_keyword">class</strong>), ruleMetaData, <strong class="jxr_keyword">new</strong> ConfigurationProperties(<strong class="jxr_keyword">new</strong> Properties()));
-<a class="jxr_linenumber" name="L394" href="#L394">394</a>         <strong class="jxr_keyword">return</strong> <strong class="jxr_keyword">new</strong> MetaDataContexts(metaData, <strong class="jxr_keyword">new</strong> ShardingSphereStatistics());
-<a class="jxr_linenumber" name="L395" href="#L395">395</a>     }
-<a class="jxr_linenumber" name="L396" href="#L396">396</a>     
-<a class="jxr_linenumber" name="L397" href="#L397">397</a>     <strong class="jxr_keyword">private</strong> ShardingSphereDatabase createDatabase(<strong class="jxr_keyword">final</strong> String databaseName) {
-<a class="jxr_linenumber" name="L398" href="#L398">398</a>         ShardingSphereDatabase database = mock(ShardingSphereDatabase.<strong class="jxr_keyword">class</strong>, RETURNS_DEEP_STUBS);
-<a class="jxr_linenumber" name="L399" href="#L399">399</a>         when(database.getName()).thenReturn(databaseName);
-<a class="jxr_linenumber" name="L400" href="#L400">400</a>         when(database.getProtocolType()).thenReturn(TypedSPILoader.getService(DatabaseType.<strong class="jxr_keyword">class</strong>, <span class="jxr_string">"PostgreSQL"</span>));
-<a class="jxr_linenumber" name="L401" href="#L401">401</a>         when(database.getRuleMetaData()).thenReturn(<strong class="jxr_keyword">new</strong> RuleMetaData(Collections.emptyList()));
-<a class="jxr_linenumber" name="L402" href="#L402">402</a>         <strong class="jxr_keyword">return</strong> database;
-<a class="jxr_linenumber" name="L403" href="#L403">403</a>     }
-<a class="jxr_linenumber" name="L404" href="#L404">404</a>     
-<a class="jxr_linenumber" name="L405" href="#L405">405</a>     <strong class="jxr_keyword">private</strong> AuthorityRule createAuthorityRule(<strong class="jxr_keyword">final</strong> UserConfiguration userConfig, <strong class="jxr_keyword">final</strong> Map&lt;String, AlgorithmConfiguration&gt; authenticators, <strong class="jxr_keyword">final</strong> String defaultAuthenticator) {
-<a class="jxr_linenumber" name="L406" href="#L406">406</a>         AuthorityRuleConfiguration ruleConfig = <strong class="jxr_keyword">new</strong> AuthorityRuleConfiguration(
-<a class="jxr_linenumber" name="L407" href="#L407">407</a>                 Collections.singleton(userConfig), <strong class="jxr_keyword">new</strong> AlgorithmConfiguration(<span class="jxr_string">"ALL_PERMITTED"</span>, <strong class="jxr_keyword">new</strong> Properties()), authenticators, defaultAuthenticator);
-<a class="jxr_linenumber" name="L408" href="#L408">408</a>         <strong class="jxr_keyword">return</strong> <strong class="jxr_keyword">new</strong> AuthorityRuleBuilder().build(ruleConfig, Collections.emptyList(), mock(ConfigurationProperties.<strong class="jxr_keyword">class</strong>));
-<a class="jxr_linenumber" name="L409" href="#L409">409</a>     }
-<a class="jxr_linenumber" name="L410" href="#L410">410</a>     
-<a class="jxr_linenumber" name="L411" href="#L411">411</a>     <strong class="jxr_keyword">private</strong> String createMd5Digest(<strong class="jxr_keyword">final</strong> String username, <strong class="jxr_keyword">final</strong> String password, <strong class="jxr_keyword">final</strong> byte[] md5Salt) {
-<a class="jxr_linenumber" name="L412" href="#L412">412</a>         String passwordHash = <strong class="jxr_keyword">new</strong> String(Hex.encodeHex(DigestUtils.md5(password + username), <strong class="jxr_keyword">true</strong>));
-<a class="jxr_linenumber" name="L413" href="#L413">413</a>         MessageDigest messageDigest = DigestUtils.getMd5Digest();
-<a class="jxr_linenumber" name="L414" href="#L414">414</a>         messageDigest.update(passwordHash.getBytes());
-<a class="jxr_linenumber" name="L415" href="#L415">415</a>         messageDigest.update(md5Salt);
-<a class="jxr_linenumber" name="L416" href="#L416">416</a>         <strong class="jxr_keyword">return</strong> <span class="jxr_string">"md5"</span> + <strong class="jxr_keyword">new</strong> String(Hex.encodeHex(messageDigest.digest(), <strong class="jxr_keyword">true</strong>));
-<a class="jxr_linenumber" name="L417" href="#L417">417</a>     }
-<a class="jxr_linenumber" name="L418" href="#L418">418</a>     
-<a class="jxr_linenumber" name="L419" href="#L419">419</a>     @SneakyThrows(ReflectiveOperationException.<strong class="jxr_keyword">class</strong>)
-<a class="jxr_linenumber" name="L420" href="#L420">420</a>     <strong class="jxr_keyword">private</strong> byte[] getMd5Salt(<strong class="jxr_keyword">final</strong> PostgreSQLAuthenticationEngine target) {
-<a class="jxr_linenumber" name="L421" href="#L421">421</a>         <strong class="jxr_keyword">return</strong> (byte[]) Plugins.getMemberAccessor().get(PostgreSQLAuthenticationEngine.<strong class="jxr_keyword">class</strong>.getDeclaredField(<span class="jxr_string">"md5Salt"</span>), target);
-<a class="jxr_linenumber" name="L422" href="#L422">422</a>     }
-<a class="jxr_linenumber" name="L423" href="#L423">423</a>     
-<a class="jxr_linenumber" name="L424" href="#L424">424</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> assertAuthenticateAndClientEncodingParameterStatus(<strong class="jxr_keyword">final</strong> String username, <strong class="jxr_keyword">final</strong> String databaseName, <strong class="jxr_keyword">final</strong> String startupClientEncoding) <strong class="jxr_keyword">throws</strong> ReflectiveOperationException {
-<a class="jxr_linenumber" name="L425" href="#L425">425</a>         AuthorityRule authorityRule = createAuthorityRule(<strong class="jxr_keyword">new</strong> UserConfiguration(username, PASSWORD, <span class="jxr_string">""</span>, <strong class="jxr_keyword">null</strong>, false), Collections.emptyMap(), <strong class="jxr_keyword">null</strong>);
-<a class="jxr_linenumber" name="L426" href="#L426">426</a>         MetaDataContexts metaDataContexts = createMetaDataContexts(authorityRule, <strong class="jxr_keyword">true</strong>, databaseName);
-<a class="jxr_linenumber" name="L427" href="#L427">427</a>         ContextManager contextManager = mockContextManager(metaDataContexts);
-<a class="jxr_linenumber" name="L428" href="#L428">428</a>         when(ProxyContext.getInstance().getContextManager()).thenReturn(contextManager);
-<a class="jxr_linenumber" name="L429" href="#L429">429</a>         authenticationEngine.authenticate(channelHandlerContext, createStartupPayload(username, databaseName, startupClientEncoding));
-<a class="jxr_linenumber" name="L430" href="#L430">430</a>         byte[] md5Salt = getMd5Salt(authenticationEngine);
-<a class="jxr_linenumber" name="L431" href="#L431">431</a>         authenticationEngine.authenticate(channelHandlerContext, createPasswordMessage(createMd5Digest(username, PASSWORD, md5Salt)));
-<a class="jxr_linenumber" name="L432" href="#L432">432</a>         ArgumentCaptor&lt;Object&gt; writeArgumentCaptor = ArgumentCaptor.forClass(Object.<strong class="jxr_keyword">class</strong>);
-<a class="jxr_linenumber" name="L433" href="#L433">433</a>         verify(channelHandlerContext, atLeastOnce()).write(writeArgumentCaptor.capture());
-<a class="jxr_linenumber" name="L434" href="#L434">434</a>         String actualClientEncoding = getClientEncodingValue(extractParameterStatusPackets(writeArgumentCaptor.getAllValues()));
-<a class="jxr_linenumber" name="L435" href="#L435">435</a>         assertThat(actualClientEncoding, is(<span class="jxr_string">"UTF8"</span>));
-<a class="jxr_linenumber" name="L436" href="#L436">436</a>     }
-<a class="jxr_linenumber" name="L437" href="#L437">437</a>     
-<a class="jxr_linenumber" name="L438" href="#L438">438</a>     <strong class="jxr_keyword">private</strong> Collection&lt;PostgreSQLParameterStatusPacket&gt; extractParameterStatusPackets(<strong class="jxr_keyword">final</strong> List&lt;Object&gt; packets) {
-<a class="jxr_linenumber" name="L439" href="#L439">439</a>         Collection&lt;PostgreSQLParameterStatusPacket&gt; result = <strong class="jxr_keyword">new</strong> LinkedList&lt;&gt;();
-<a class="jxr_linenumber" name="L440" href="#L440">440</a>         <strong class="jxr_keyword">for</strong> (Object each : packets) {
-<a class="jxr_linenumber" name="L441" href="#L441">441</a>             <strong class="jxr_keyword">if</strong> (each instanceof PostgreSQLParameterStatusPacket) {
-<a class="jxr_linenumber" name="L442" href="#L442">442</a>                 result.add((PostgreSQLParameterStatusPacket) each);
-<a class="jxr_linenumber" name="L443" href="#L443">443</a>             }
-<a class="jxr_linenumber" name="L444" href="#L444">444</a>         }
-<a class="jxr_linenumber" name="L445" href="#L445">445</a>         <strong class="jxr_keyword">return</strong> result;
-<a class="jxr_linenumber" name="L446" href="#L446">446</a>     }
-<a class="jxr_linenumber" name="L447" href="#L447">447</a>     
-<a class="jxr_linenumber" name="L448" href="#L448">448</a>     <strong class="jxr_keyword">private</strong> String getClientEncodingValue(<strong class="jxr_keyword">final</strong> Collection&lt;PostgreSQLParameterStatusPacket&gt; packets) <strong class="jxr_keyword">throws</strong> ReflectiveOperationException {
-<a class="jxr_linenumber" name="L449" href="#L449">449</a>         <strong class="jxr_keyword">for</strong> (PostgreSQLParameterStatusPacket each : packets) {
-<a class="jxr_linenumber" name="L450" href="#L450">450</a>             String actualKey = (String) Plugins.getMemberAccessor().get(PostgreSQLParameterStatusPacket.<strong class="jxr_keyword">class</strong>.getDeclaredField(<span class="jxr_string">"key"</span>), each);
-<a class="jxr_linenumber" name="L451" href="#L451">451</a>             <strong class="jxr_keyword">if</strong> (<span class="jxr_string">"client_encoding"</span>.equals(actualKey)) {
-<a class="jxr_linenumber" name="L452" href="#L452">452</a>                 <strong class="jxr_keyword">return</strong> (String) Plugins.getMemberAccessor().get(PostgreSQLParameterStatusPacket.<strong class="jxr_keyword">class</strong>.getDeclaredField(<span class="jxr_string">"value"</span>), each);
-<a class="jxr_linenumber" name="L453" href="#L453">453</a>             }
-<a class="jxr_linenumber" name="L454" href="#L454">454</a>         }
-<a class="jxr_linenumber" name="L455" href="#L455">455</a>         <strong class="jxr_keyword">return</strong> <span class="jxr_string">""</span>;
-<a class="jxr_linenumber" name="L456" href="#L456">456</a>     }
-<a class="jxr_linenumber" name="L457" href="#L457">457</a> }
+<a class="jxr_linenumber" name="L276" href="#L276">276</a>         when(authorityRule.findUser(any(Grantee.<strong class="jxr_keyword">class</strong>))).thenReturn(Optional.of(user));
+<a class="jxr_linenumber" name="L277" href="#L277">277</a>         when(authorityRule.findPrivileges(any(Grantee.<strong class="jxr_keyword">class</strong>))).thenReturn(Optional.of(privileges));
+<a class="jxr_linenumber" name="L278" href="#L278">278</a>         when(authorityRule.getAuthenticatorType(user)).thenReturn(PostgreSQLAuthenticationMethod.MD5.getMethodName());
+<a class="jxr_linenumber" name="L279" href="#L279">279</a>         MetaDataContexts metaDataContexts = createMetaDataContexts(authorityRule, <strong class="jxr_keyword">true</strong>, DATABASE_NAME);
+<a class="jxr_linenumber" name="L280" href="#L280">280</a>         ContextManager contextManager = mockContextManager(metaDataContexts);
+<a class="jxr_linenumber" name="L281" href="#L281">281</a>         when(ProxyContext.getInstance().getContextManager()).thenReturn(contextManager);
+<a class="jxr_linenumber" name="L282" href="#L282">282</a>         authenticationEngine.authenticate(channelHandlerContext, createStartupPayload(USERNAME, DATABASE_NAME));
+<a class="jxr_linenumber" name="L283" href="#L283">283</a>         byte[] md5Salt = getMd5Salt(authenticationEngine);
+<a class="jxr_linenumber" name="L284" href="#L284">284</a>         PostgreSQLPacketPayload passwordPayload = createPasswordMessage(createMd5Digest(USERNAME, PASSWORD, md5Salt));
+<a class="jxr_linenumber" name="L285" href="#L285">285</a>         assertThrows(PrivilegeNotGrantedException.<strong class="jxr_keyword">class</strong>, () -&gt; authenticationEngine.authenticate(channelHandlerContext, passwordPayload));
+<a class="jxr_linenumber" name="L286" href="#L286">286</a>     }
+<a class="jxr_linenumber" name="L287" href="#L287">287</a>     
+<a class="jxr_linenumber" name="L288" href="#L288">288</a>     @Test
+<a class="jxr_linenumber" name="L289" href="#L289">289</a>     <strong class="jxr_keyword">void</strong> assertLoginWithAuthorizedDatabase() {
+<a class="jxr_linenumber" name="L290" href="#L290">290</a>         PostgreSQLPacketPayload payload = createStartupPayload(USERNAME, DATABASE_NAME);
+<a class="jxr_linenumber" name="L291" href="#L291">291</a>         AuthorityRule authorityRule = createAuthorityRule(<strong class="jxr_keyword">new</strong> UserConfiguration(USERNAME, PASSWORD, <span class="jxr_string">""</span>, <strong class="jxr_keyword">null</strong>, false), Collections.emptyMap(), <strong class="jxr_keyword">null</strong>);
+<a class="jxr_linenumber" name="L292" href="#L292">292</a>         MetaDataContexts metaDataContexts = createMetaDataContexts(authorityRule, <strong class="jxr_keyword">true</strong>, DATABASE_NAME);
+<a class="jxr_linenumber" name="L293" href="#L293">293</a>         ContextManager contextManager = mockContextManager(metaDataContexts);
+<a class="jxr_linenumber" name="L294" href="#L294">294</a>         when(ProxyContext.getInstance().getContextManager()).thenReturn(contextManager);
+<a class="jxr_linenumber" name="L295" href="#L295">295</a>         authenticationEngine.authenticate(channelHandlerContext, payload);
+<a class="jxr_linenumber" name="L296" href="#L296">296</a>         byte[] md5Salt = getMd5Salt(authenticationEngine);
+<a class="jxr_linenumber" name="L297" href="#L297">297</a>         PostgreSQLPacketPayload passwordPayload = createPasswordMessage(createMd5Digest(USERNAME, PASSWORD, md5Salt));
+<a class="jxr_linenumber" name="L298" href="#L298">298</a>         AuthenticationResult actual = authenticationEngine.authenticate(channelHandlerContext, passwordPayload);
+<a class="jxr_linenumber" name="L299" href="#L299">299</a>         verify(channelHandlerContext).write(any(PostgreSQLAuthenticationOKPacket.<strong class="jxr_keyword">class</strong>));
+<a class="jxr_linenumber" name="L300" href="#L300">300</a>         verify(channelHandlerContext).writeAndFlush(PostgreSQLReadyForQueryPacket.NOT_IN_TRANSACTION);
+<a class="jxr_linenumber" name="L301" href="#L301">301</a>         assertTrue(actual.isFinished());
+<a class="jxr_linenumber" name="L302" href="#L302">302</a>     }
+<a class="jxr_linenumber" name="L303" href="#L303">303</a>     
+<a class="jxr_linenumber" name="L304" href="#L304">304</a>     @Test
+<a class="jxr_linenumber" name="L305" href="#L305">305</a>     <strong class="jxr_keyword">void</strong> assertLoginWithNullDatabase() {
+<a class="jxr_linenumber" name="L306" href="#L306">306</a>         PostgreSQLPacketPayload payload = createStartupPayload(USERNAME, <strong class="jxr_keyword">null</strong>);
+<a class="jxr_linenumber" name="L307" href="#L307">307</a>         AuthorityRule authorityRule = createAuthorityRule(<strong class="jxr_keyword">new</strong> UserConfiguration(USERNAME, PASSWORD, <span class="jxr_string">""</span>, <strong class="jxr_keyword">null</strong>, false), Collections.emptyMap(), <strong class="jxr_keyword">null</strong>);
+<a class="jxr_linenumber" name="L308" href="#L308">308</a>         MetaDataContexts metaDataContexts = createMetaDataContexts(authorityRule, false, <strong class="jxr_keyword">null</strong>);
+<a class="jxr_linenumber" name="L309" href="#L309">309</a>         ContextManager contextManager = mockContextManager(metaDataContexts);
+<a class="jxr_linenumber" name="L310" href="#L310">310</a>         when(ProxyContext.getInstance().getContextManager()).thenReturn(contextManager);
+<a class="jxr_linenumber" name="L311" href="#L311">311</a>         authenticationEngine.authenticate(channelHandlerContext, payload);
+<a class="jxr_linenumber" name="L312" href="#L312">312</a>         byte[] md5Salt = getMd5Salt(authenticationEngine);
+<a class="jxr_linenumber" name="L313" href="#L313">313</a>         PostgreSQLPacketPayload passwordPayload = createPasswordMessage(createMd5Digest(USERNAME, PASSWORD, md5Salt));
+<a class="jxr_linenumber" name="L314" href="#L314">314</a>         AuthenticationResult actual = authenticationEngine.authenticate(channelHandlerContext, passwordPayload);
+<a class="jxr_linenumber" name="L315" href="#L315">315</a>         verify(channelHandlerContext).write(any(PostgreSQLAuthenticationOKPacket.<strong class="jxr_keyword">class</strong>));
+<a class="jxr_linenumber" name="L316" href="#L316">316</a>         verify(channelHandlerContext).writeAndFlush(PostgreSQLReadyForQueryPacket.NOT_IN_TRANSACTION);
+<a class="jxr_linenumber" name="L317" href="#L317">317</a>         assertTrue(actual.isFinished());
+<a class="jxr_linenumber" name="L318" href="#L318">318</a>     }
+<a class="jxr_linenumber" name="L319" href="#L319">319</a>     
+<a class="jxr_linenumber" name="L320" href="#L320">320</a>     @ParameterizedTest(name = <span class="jxr_string">"{0}"</span>)
+<a class="jxr_linenumber" name="L321" href="#L321">321</a>     @MethodSource(<span class="jxr_string">"getClientEncodings"</span>)
+<a class="jxr_linenumber" name="L322" href="#L322">322</a>     <strong class="jxr_keyword">void</strong> assertStartupNormalizesClientEncoding(<strong class="jxr_keyword">final</strong> String name, @Nullable <strong class="jxr_keyword">final</strong> String clientEncoding) <strong class="jxr_keyword">throws</strong> ReflectiveOperationException {
+<a class="jxr_linenumber" name="L323" href="#L323">323</a>         assertAuthenticateAndClientEncodingParameterStatus(USERNAME, DATABASE_NAME, clientEncoding);
+<a class="jxr_linenumber" name="L324" href="#L324">324</a>         verify(charsetAttribute).set(StandardCharsets.UTF_8);
+<a class="jxr_linenumber" name="L325" href="#L325">325</a>     }
+<a class="jxr_linenumber" name="L326" href="#L326">326</a>     
+<a class="jxr_linenumber" name="L327" href="#L327">327</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">static</strong> Stream&lt;Arguments&gt; getClientEncodings() {
+<a class="jxr_linenumber" name="L328" href="#L328">328</a>         <strong class="jxr_keyword">return</strong> Stream.of(Arguments.of(<span class="jxr_string">"default encoding"</span>, <strong class="jxr_keyword">null</strong>), Arguments.of(<span class="jxr_string">"UTF-8 alias"</span>, <span class="jxr_string">"UTF-8"</span>), Arguments.of(<span class="jxr_string">"UNICODE alias"</span>, <span class="jxr_string">"UNICODE"</span>));
+<a class="jxr_linenumber" name="L329" href="#L329">329</a>     }
+<a class="jxr_linenumber" name="L330" href="#L330">330</a>     
+<a class="jxr_linenumber" name="L331" href="#L331">331</a>     @Test
+<a class="jxr_linenumber" name="L332" href="#L332">332</a>     <strong class="jxr_keyword">void</strong> assertStartupNormalizesUnicodeAliasUnderTurkishLocale() <strong class="jxr_keyword">throws</strong> ReflectiveOperationException {
+<a class="jxr_linenumber" name="L333" href="#L333">333</a>         Locale originalLocale = Locale.getDefault();
+<a class="jxr_linenumber" name="L334" href="#L334">334</a>         <strong class="jxr_keyword">try</strong> {
+<a class="jxr_linenumber" name="L335" href="#L335">335</a>             Locale.setDefault(<strong class="jxr_keyword">new</strong> Locale(<span class="jxr_string">"tr"</span>, <span class="jxr_string">"TR"</span>));
+<a class="jxr_linenumber" name="L336" href="#L336">336</a>             assertAuthenticateAndClientEncodingParameterStatus(USERNAME, DATABASE_NAME, <span class="jxr_string">"UNICODE"</span>);
+<a class="jxr_linenumber" name="L337" href="#L337">337</a>             verify(charsetAttribute).set(StandardCharsets.UTF_8);
+<a class="jxr_linenumber" name="L338" href="#L338">338</a>         } <strong class="jxr_keyword">finally</strong> {
+<a class="jxr_linenumber" name="L339" href="#L339">339</a>             Locale.setDefault(originalLocale);
+<a class="jxr_linenumber" name="L340" href="#L340">340</a>         }
+<a class="jxr_linenumber" name="L341" href="#L341">341</a>     }
+<a class="jxr_linenumber" name="L342" href="#L342">342</a>     
+<a class="jxr_linenumber" name="L343" href="#L343">343</a>     <strong class="jxr_keyword">private</strong> ByteBuf createByteBuf(<strong class="jxr_keyword">final</strong> <strong class="jxr_keyword">int</strong> initialCapacity, <strong class="jxr_keyword">final</strong> <strong class="jxr_keyword">int</strong> maxCapacity) {
+<a class="jxr_linenumber" name="L344" href="#L344">344</a>         <strong class="jxr_keyword">return</strong> <strong class="jxr_keyword">new</strong> UnpooledHeapByteBuf(UnpooledByteBufAllocator.DEFAULT, initialCapacity, maxCapacity);
+<a class="jxr_linenumber" name="L345" href="#L345">345</a>     }
+<a class="jxr_linenumber" name="L346" href="#L346">346</a>     
+<a class="jxr_linenumber" name="L347" href="#L347">347</a>     <strong class="jxr_keyword">private</strong> PostgreSQLPacketPayload createStartupPayload(<strong class="jxr_keyword">final</strong> String username, <strong class="jxr_keyword">final</strong> String databaseName) {
+<a class="jxr_linenumber" name="L348" href="#L348">348</a>         <strong class="jxr_keyword">return</strong> createStartupPayload(username, databaseName, <span class="jxr_string">"UTF8"</span>);
+<a class="jxr_linenumber" name="L349" href="#L349">349</a>     }
+<a class="jxr_linenumber" name="L350" href="#L350">350</a>     
+<a class="jxr_linenumber" name="L351" href="#L351">351</a>     <strong class="jxr_keyword">private</strong> PostgreSQLPacketPayload createStartupPayload(<strong class="jxr_keyword">final</strong> String username, <strong class="jxr_keyword">final</strong> String databaseName, <strong class="jxr_keyword">final</strong> String clientEncoding) {
+<a class="jxr_linenumber" name="L352" href="#L352">352</a>         PostgreSQLPacketPayload result = <strong class="jxr_keyword">new</strong> PostgreSQLPacketPayload(createByteBuf(32, 256), StandardCharsets.UTF_8);
+<a class="jxr_linenumber" name="L353" href="#L353">353</a>         result.writeInt4(64);
+<a class="jxr_linenumber" name="L354" href="#L354">354</a>         result.writeInt4(196608);
+<a class="jxr_linenumber" name="L355" href="#L355">355</a>         result.writeStringNul(<span class="jxr_string">"user"</span>);
+<a class="jxr_linenumber" name="L356" href="#L356">356</a>         result.writeStringNul(username);
+<a class="jxr_linenumber" name="L357" href="#L357">357</a>         <strong class="jxr_keyword">if</strong> (<strong class="jxr_keyword">null</strong> != databaseName) {
+<a class="jxr_linenumber" name="L358" href="#L358">358</a>             result.writeStringNul(<span class="jxr_string">"database"</span>);
+<a class="jxr_linenumber" name="L359" href="#L359">359</a>             result.writeStringNul(databaseName);
+<a class="jxr_linenumber" name="L360" href="#L360">360</a>         }
+<a class="jxr_linenumber" name="L361" href="#L361">361</a>         <strong class="jxr_keyword">if</strong> (<strong class="jxr_keyword">null</strong> != clientEncoding) {
+<a class="jxr_linenumber" name="L362" href="#L362">362</a>             result.writeStringNul(<span class="jxr_string">"client_encoding"</span>);
+<a class="jxr_linenumber" name="L363" href="#L363">363</a>             result.writeStringNul(clientEncoding);
+<a class="jxr_linenumber" name="L364" href="#L364">364</a>         }
+<a class="jxr_linenumber" name="L365" href="#L365">365</a>         <strong class="jxr_keyword">return</strong> result;
+<a class="jxr_linenumber" name="L366" href="#L366">366</a>     }
+<a class="jxr_linenumber" name="L367" href="#L367">367</a>     
+<a class="jxr_linenumber" name="L368" href="#L368">368</a>     <strong class="jxr_keyword">private</strong> PostgreSQLPacketPayload createStartupPayloadWithConnectionAttributes() {
+<a class="jxr_linenumber" name="L369" href="#L369">369</a>         PostgreSQLPacketPayload result = createStartupPayload(USERNAME, DATABASE_NAME);
+<a class="jxr_linenumber" name="L370" href="#L370">370</a>         result.writeStringNul(<span class="jxr_string">"application_name"</span>);
+<a class="jxr_linenumber" name="L371" href="#L371">371</a>         result.writeStringNul(<span class="jxr_string">"foo_app"</span>);
+<a class="jxr_linenumber" name="L372" href="#L372">372</a>         <strong class="jxr_keyword">return</strong> result;
+<a class="jxr_linenumber" name="L373" href="#L373">373</a>     }
+<a class="jxr_linenumber" name="L374" href="#L374">374</a>     
+<a class="jxr_linenumber" name="L375" href="#L375">375</a>     <strong class="jxr_keyword">private</strong> PostgreSQLPacketPayload createPasswordMessage(<strong class="jxr_keyword">final</strong> String digest) {
+<a class="jxr_linenumber" name="L376" href="#L376">376</a>         PostgreSQLPacketPayload result = <strong class="jxr_keyword">new</strong> PostgreSQLPacketPayload(createByteBuf(16, 128), StandardCharsets.UTF_8);
+<a class="jxr_linenumber" name="L377" href="#L377">377</a>         result.writeInt1('p');
+<a class="jxr_linenumber" name="L378" href="#L378">378</a>         result.writeInt4(4 + digest.length() + 1);
+<a class="jxr_linenumber" name="L379" href="#L379">379</a>         result.writeStringNul(digest);
+<a class="jxr_linenumber" name="L380" href="#L380">380</a>         <strong class="jxr_keyword">return</strong> result;
+<a class="jxr_linenumber" name="L381" href="#L381">381</a>     }
+<a class="jxr_linenumber" name="L382" href="#L382">382</a>     
+<a class="jxr_linenumber" name="L383" href="#L383">383</a>     <strong class="jxr_keyword">private</strong> ContextManager mockContextManager(<strong class="jxr_keyword">final</strong> MetaDataContexts metaDataContexts) {
+<a class="jxr_linenumber" name="L384" href="#L384">384</a>         ContextManager result = mock(ContextManager.<strong class="jxr_keyword">class</strong>);
+<a class="jxr_linenumber" name="L385" href="#L385">385</a>         when(result.getMetaDataContexts()).thenReturn(metaDataContexts);
+<a class="jxr_linenumber" name="L386" href="#L386">386</a>         <strong class="jxr_keyword">return</strong> result;
+<a class="jxr_linenumber" name="L387" href="#L387">387</a>     }
+<a class="jxr_linenumber" name="L388" href="#L388">388</a>     
+<a class="jxr_linenumber" name="L389" href="#L389">389</a>     <strong class="jxr_keyword">private</strong> MetaDataContexts createMetaDataContexts(<strong class="jxr_keyword">final</strong> AuthorityRule authorityRule, <strong class="jxr_keyword">final</strong> <strong class="jxr_keyword">boolean</strong> containsDatabase, <strong class="jxr_keyword">final</strong> String databaseName) {
+<a class="jxr_linenumber" name="L390" href="#L390">390</a>         RuleMetaData ruleMetaData = <strong class="jxr_keyword">new</strong> RuleMetaData(Collections.singleton(authorityRule));
+<a class="jxr_linenumber" name="L391" href="#L391">391</a>         ShardingSphereMetaData metaData = <strong class="jxr_keyword">new</strong> ShardingSphereMetaData(containsDatabase &amp;&amp; <strong class="jxr_keyword">null</strong> != databaseName ? Collections.singleton(createDatabase(databaseName)) : Collections.emptyList(),
+<a class="jxr_linenumber" name="L392" href="#L392">392</a>                 mock(ResourceMetaData.<strong class="jxr_keyword">class</strong>), ruleMetaData, <strong class="jxr_keyword">new</strong> ConfigurationProperties(<strong class="jxr_keyword">new</strong> Properties()));
+<a class="jxr_linenumber" name="L393" href="#L393">393</a>         <strong class="jxr_keyword">return</strong> <strong class="jxr_keyword">new</strong> MetaDataContexts(metaData, <strong class="jxr_keyword">new</strong> ShardingSphereStatistics());
+<a class="jxr_linenumber" name="L394" href="#L394">394</a>     }
+<a class="jxr_linenumber" name="L395" href="#L395">395</a>     
+<a class="jxr_linenumber" name="L396" href="#L396">396</a>     <strong class="jxr_keyword">private</strong> ShardingSphereDatabase createDatabase(<strong class="jxr_keyword">final</strong> String databaseName) {
+<a class="jxr_linenumber" name="L397" href="#L397">397</a>         ShardingSphereDatabase result = mock(ShardingSphereDatabase.<strong class="jxr_keyword">class</strong>, RETURNS_DEEP_STUBS);
+<a class="jxr_linenumber" name="L398" href="#L398">398</a>         when(result.getName()).thenReturn(databaseName);
+<a class="jxr_linenumber" name="L399" href="#L399">399</a>         when(result.getProtocolType()).thenReturn(TypedSPILoader.getService(DatabaseType.<strong class="jxr_keyword">class</strong>, <span class="jxr_string">"PostgreSQL"</span>));
+<a class="jxr_linenumber" name="L400" href="#L400">400</a>         when(result.getRuleMetaData()).thenReturn(<strong class="jxr_keyword">new</strong> RuleMetaData(Collections.emptyList()));
+<a class="jxr_linenumber" name="L401" href="#L401">401</a>         <strong class="jxr_keyword">return</strong> result;
+<a class="jxr_linenumber" name="L402" href="#L402">402</a>     }
+<a class="jxr_linenumber" name="L403" href="#L403">403</a>     
+<a class="jxr_linenumber" name="L404" href="#L404">404</a>     <strong class="jxr_keyword">private</strong> AuthorityRule createAuthorityRule(<strong class="jxr_keyword">final</strong> UserConfiguration userConfig, <strong class="jxr_keyword">final</strong> Map&lt;String, AlgorithmConfiguration&gt; authenticators, <strong class="jxr_keyword">final</strong> String defaultAuthenticator) {
+<a class="jxr_linenumber" name="L405" href="#L405">405</a>         AuthorityRuleConfiguration ruleConfig = <strong class="jxr_keyword">new</strong> AuthorityRuleConfiguration(Collections.singleton(userConfig), <strong class="jxr_keyword">new</strong> AlgorithmConfiguration(<span class="jxr_string">"ALL_PERMITTED"</span>, <strong class="jxr_keyword">new</strong> Properties()), authenticators,
+<a class="jxr_linenumber" name="L406" href="#L406">406</a>                 defaultAuthenticator);
+<a class="jxr_linenumber" name="L407" href="#L407">407</a>         <strong class="jxr_keyword">return</strong> <strong class="jxr_keyword">new</strong> AuthorityRuleBuilder().build(ruleConfig, Collections.emptyList(), mock(ConfigurationProperties.<strong class="jxr_keyword">class</strong>));
+<a class="jxr_linenumber" name="L408" href="#L408">408</a>     }
+<a class="jxr_linenumber" name="L409" href="#L409">409</a>     
+<a class="jxr_linenumber" name="L410" href="#L410">410</a>     <strong class="jxr_keyword">private</strong> String createMd5Digest(<strong class="jxr_keyword">final</strong> String username, <strong class="jxr_keyword">final</strong> String password, <strong class="jxr_keyword">final</strong> byte[] md5Salt) {
+<a class="jxr_linenumber" name="L411" href="#L411">411</a>         String passwordHash = <strong class="jxr_keyword">new</strong> String(Hex.encodeHex(DigestUtils.md5(password + username), <strong class="jxr_keyword">true</strong>));
+<a class="jxr_linenumber" name="L412" href="#L412">412</a>         MessageDigest messageDigest = DigestUtils.getMd5Digest();
+<a class="jxr_linenumber" name="L413" href="#L413">413</a>         messageDigest.update(passwordHash.getBytes());
+<a class="jxr_linenumber" name="L414" href="#L414">414</a>         messageDigest.update(md5Salt);
+<a class="jxr_linenumber" name="L415" href="#L415">415</a>         <strong class="jxr_keyword">return</strong> <span class="jxr_string">"md5"</span> + <strong class="jxr_keyword">new</strong> String(Hex.encodeHex(messageDigest.digest(), <strong class="jxr_keyword">true</strong>));
+<a class="jxr_linenumber" name="L416" href="#L416">416</a>     }
+<a class="jxr_linenumber" name="L417" href="#L417">417</a>     
+<a class="jxr_linenumber" name="L418" href="#L418">418</a>     @SneakyThrows(ReflectiveOperationException.<strong class="jxr_keyword">class</strong>)
+<a class="jxr_linenumber" name="L419" href="#L419">419</a>     <strong class="jxr_keyword">private</strong> byte[] getMd5Salt(<strong class="jxr_keyword">final</strong> PostgreSQLAuthenticationEngine target) {
+<a class="jxr_linenumber" name="L420" href="#L420">420</a>         <strong class="jxr_keyword">return</strong> (byte[]) Plugins.getMemberAccessor().get(PostgreSQLAuthenticationEngine.<strong class="jxr_keyword">class</strong>.getDeclaredField(<span class="jxr_string">"md5Salt"</span>), target);
+<a class="jxr_linenumber" name="L421" href="#L421">421</a>     }
+<a class="jxr_linenumber" name="L422" href="#L422">422</a>     
+<a class="jxr_linenumber" name="L423" href="#L423">423</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">void</strong> assertAuthenticateAndClientEncodingParameterStatus(<strong class="jxr_keyword">final</strong> String username, <strong class="jxr_keyword">final</strong> String databaseName, <strong class="jxr_keyword">final</strong> String startupClientEncoding) <strong class="jxr_keyword">throws</strong> ReflectiveOperationException {
+<a class="jxr_linenumber" name="L424" href="#L424">424</a>         AuthorityRule authorityRule = createAuthorityRule(<strong class="jxr_keyword">new</strong> UserConfiguration(username, PASSWORD, <span class="jxr_string">""</span>, <strong class="jxr_keyword">null</strong>, false), Collections.emptyMap(), <strong class="jxr_keyword">null</strong>);
+<a class="jxr_linenumber" name="L425" href="#L425">425</a>         MetaDataContexts metaDataContexts = createMetaDataContexts(authorityRule, <strong class="jxr_keyword">true</strong>, databaseName);
+<a class="jxr_linenumber" name="L426" href="#L426">426</a>         ContextManager contextManager = mockContextManager(metaDataContexts);
+<a class="jxr_linenumber" name="L427" href="#L427">427</a>         when(ProxyContext.getInstance().getContextManager()).thenReturn(contextManager);
+<a class="jxr_linenumber" name="L428" href="#L428">428</a>         authenticationEngine.authenticate(channelHandlerContext, createStartupPayload(username, databaseName, startupClientEncoding));
+<a class="jxr_linenumber" name="L429" href="#L429">429</a>         byte[] md5Salt = getMd5Salt(authenticationEngine);
+<a class="jxr_linenumber" name="L430" href="#L430">430</a>         authenticationEngine.authenticate(channelHandlerContext, createPasswordMessage(createMd5Digest(username, PASSWORD, md5Salt)));
+<a class="jxr_linenumber" name="L431" href="#L431">431</a>         ArgumentCaptor&lt;Object&gt; writeArgumentCaptor = ArgumentCaptor.forClass(Object.<strong class="jxr_keyword">class</strong>);
+<a class="jxr_linenumber" name="L432" href="#L432">432</a>         verify(channelHandlerContext, atLeastOnce()).write(writeArgumentCaptor.capture());
+<a class="jxr_linenumber" name="L433" href="#L433">433</a>         String actualClientEncoding = getClientEncodingValue(extractParameterStatusPackets(writeArgumentCaptor.getAllValues()));
+<a class="jxr_linenumber" name="L434" href="#L434">434</a>         assertThat(actualClientEncoding, is(<span class="jxr_string">"UTF8"</span>));
+<a class="jxr_linenumber" name="L435" href="#L435">435</a>     }
+<a class="jxr_linenumber" name="L436" href="#L436">436</a>     
+<a class="jxr_linenumber" name="L437" href="#L437">437</a>     <strong class="jxr_keyword">private</strong> String getClientEncodingValue(<strong class="jxr_keyword">final</strong> Collection&lt;PostgreSQLParameterStatusPacket&gt; packets) <strong class="jxr_keyword">throws</strong> ReflectiveOperationException {
+<a class="jxr_linenumber" name="L438" href="#L438">438</a>         <strong class="jxr_keyword">for</strong> (PostgreSQLParameterStatusPacket each : packets) {
+<a class="jxr_linenumber" name="L439" href="#L439">439</a>             String actualKey = (String) Plugins.getMemberAccessor().get(PostgreSQLParameterStatusPacket.<strong class="jxr_keyword">class</strong>.getDeclaredField(<span class="jxr_string">"key"</span>), each);
+<a class="jxr_linenumber" name="L440" href="#L440">440</a>             <strong class="jxr_keyword">if</strong> (<span class="jxr_string">"client_encoding"</span>.equals(actualKey)) {
+<a class="jxr_linenumber" name="L441" href="#L441">441</a>                 <strong class="jxr_keyword">return</strong> (String) Plugins.getMemberAccessor().get(PostgreSQLParameterStatusPacket.<strong class="jxr_keyword">class</strong>.getDeclaredField(<span class="jxr_string">"value"</span>), each);
+<a class="jxr_linenumber" name="L442" href="#L442">442</a>             }
+<a class="jxr_linenumber" name="L443" href="#L443">443</a>         }
+<a class="jxr_linenumber" name="L444" href="#L444">444</a>         <strong class="jxr_keyword">return</strong> <span class="jxr_string">""</span>;
+<a class="jxr_linenumber" name="L445" href="#L445">445</a>     }
+<a class="jxr_linenumber" name="L446" href="#L446">446</a>     
+<a class="jxr_linenumber" name="L447" href="#L447">447</a>     <strong class="jxr_keyword">private</strong> Collection&lt;PostgreSQLParameterStatusPacket&gt; extractParameterStatusPackets(<strong class="jxr_keyword">final</strong> List&lt;Object&gt; packets) {
+<a class="jxr_linenumber" name="L448" href="#L448">448</a>         Collection&lt;PostgreSQLParameterStatusPacket&gt; result = <strong class="jxr_keyword">new</strong> LinkedList&lt;&gt;();
+<a class="jxr_linenumber" name="L449" href="#L449">449</a>         <strong class="jxr_keyword">for</strong> (Object each : packets) {
+<a class="jxr_linenumber" name="L450" href="#L450">450</a>             <strong class="jxr_keyword">if</strong> (each instanceof PostgreSQLParameterStatusPacket) {
+<a class="jxr_linenumber" name="L451" href="#L451">451</a>                 result.add((PostgreSQLParameterStatusPacket) each);
+<a class="jxr_linenumber" name="L452" href="#L452">452</a>             }
+<a class="jxr_linenumber" name="L453" href="#L453">453</a>         }
+<a class="jxr_linenumber" name="L454" href="#L454">454</a>         <strong class="jxr_keyword">return</strong> result;
+<a class="jxr_linenumber" name="L455" href="#L455">455</a>     }
+<a class="jxr_linenumber" name="L456" href="#L456">456</a> }
 </pre>
 <hr/>
 <div id="footer">Copyright &#169; 2026 <a href="https://www.apache.org/">The Apache Software Foundation</a>. All rights reserved.</div>

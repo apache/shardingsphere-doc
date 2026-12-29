@@ -95,8 +95,8 @@
 <a class="jxr_linenumber" name="L87" href="#L87">87</a>          <strong class="jxr_keyword">if</strong> (!originalSQLBytes.isPresent() || !requiresBinaryLiteralInspection(sql)) {
 <a class="jxr_linenumber" name="L88" href="#L88">88</a>              <strong class="jxr_keyword">return</strong> Optional.empty();
 <a class="jxr_linenumber" name="L89" href="#L89">89</a>          }
-<a class="jxr_linenumber" name="L90" href="#L90">90</a>          ExtractionResult extractionResult = MySQLComQueryBinaryParameterExtractor.extract(
-<a class="jxr_linenumber" name="L91" href="#L91">91</a>                  originalSQLBytes.get(), connectionSession.getAttributeMap().attr(CommonConstants.CHARSET_ATTRIBUTE_KEY).get());
+<a class="jxr_linenumber" name="L90" href="#L90">90</a>          ExtractionResult extractionResult = MySQLComQueryBinaryParameterExtractor.extract(originalSQLBytes.get(),
+<a class="jxr_linenumber" name="L91" href="#L91">91</a>                  connectionSession.getAttributeMap().attr(CommonConstants.CHARSET_ATTRIBUTE_KEY).get());
 <a class="jxr_linenumber" name="L92" href="#L92">92</a>          <strong class="jxr_keyword">return</strong> extractionResult.getBinaryLiteralValues().isEmpty() ? Optional.empty() : Optional.of(extractionResult);
 <a class="jxr_linenumber" name="L93" href="#L93">93</a>      }
 <a class="jxr_linenumber" name="L94" href="#L94">94</a>      
@@ -120,29 +120,28 @@
 <a class="jxr_linenumber" name="L112" href="#L112">112</a>                 &amp;&amp; MySQLComSetOptionPacket.MYSQL_OPTION_MULTI_STATEMENTS_ON == connectionSession.getAttributeMap().attr(MySQLConstants.OPTION_MULTI_STATEMENTS_ATTRIBUTE_KEY).get();
 <a class="jxr_linenumber" name="L113" href="#L113">113</a>     }
 <a class="jxr_linenumber" name="L114" href="#L114">114</a>     
-<a class="jxr_linenumber" name="L115" href="#L115">115</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">static</strong> ProxyBackendHandler createSingleStatementHandler(<strong class="jxr_keyword">final</strong> DatabaseType databaseType, <strong class="jxr_keyword">final</strong> String sql, <strong class="jxr_keyword">final</strong> SQLStatement sqlStatement,
-<a class="jxr_linenumber" name="L116" href="#L116">116</a>                                                                     <strong class="jxr_keyword">final</strong> List&lt;Object&gt; binaryLiteralValues, <strong class="jxr_keyword">final</strong> MySQLComQueryPacket packet,
-<a class="jxr_linenumber" name="L117" href="#L117">117</a>                                                                     <strong class="jxr_keyword">final</strong> ConnectionSession connectionSession) <strong class="jxr_keyword">throws</strong> SQLException {
-<a class="jxr_linenumber" name="L118" href="#L118">118</a>         <strong class="jxr_keyword">if</strong> (binaryLiteralValues.isEmpty()) {
-<a class="jxr_linenumber" name="L119" href="#L119">119</a>             <strong class="jxr_keyword">return</strong> ProxyBackendHandlerFactory.newInstance(databaseType, sql, sqlStatement, connectionSession, packet.getHintValueContext());
-<a class="jxr_linenumber" name="L120" href="#L120">120</a>         }
-<a class="jxr_linenumber" name="L121" href="#L121">121</a>         ShardingSphereMetaData metaData = ProxyContext.getInstance().getContextManager().getMetaDataContexts().getMetaData();
-<a class="jxr_linenumber" name="L122" href="#L122">122</a>         SQLStatementContext sqlStatementContext = <strong class="jxr_keyword">new</strong> SQLBindEngine(metaData, connectionSession.getCurrentDatabaseName(), packet.getHintValueContext()).bind(sqlStatement);
-<a class="jxr_linenumber" name="L123" href="#L123">123</a>         <strong class="jxr_keyword">if</strong> (sqlStatementContext instanceof ParameterAware) {
-<a class="jxr_linenumber" name="L124" href="#L124">124</a>             ((ParameterAware) sqlStatementContext).bindParameters(binaryLiteralValues);
-<a class="jxr_linenumber" name="L125" href="#L125">125</a>         }
-<a class="jxr_linenumber" name="L126" href="#L126">126</a>         QueryContext queryContext = <strong class="jxr_keyword">new</strong> QueryContext(sqlStatementContext, sql, binaryLiteralValues, packet.getHintValueContext(), connectionSession.getConnectionContext(), metaData, <strong class="jxr_keyword">true</strong>);
-<a class="jxr_linenumber" name="L127" href="#L127">127</a>         <strong class="jxr_keyword">return</strong> ProxyBackendHandlerFactory.newInstance(databaseType, queryContext, connectionSession, <strong class="jxr_keyword">true</strong>);
-<a class="jxr_linenumber" name="L128" href="#L128">128</a>     }
-<a class="jxr_linenumber" name="L129" href="#L129">129</a>     
-<a class="jxr_linenumber" name="L130" href="#L130">130</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">static</strong> <strong class="jxr_keyword">boolean</strong> isSuitableMultiStatementsSQLStatement(<strong class="jxr_keyword">final</strong> SQLStatement sqlStatement) {
-<a class="jxr_linenumber" name="L131" href="#L131">131</a>         <strong class="jxr_keyword">return</strong> containsInsertOnDuplicateKey(sqlStatement) || sqlStatement instanceof UpdateStatement || sqlStatement instanceof DeleteStatement;
-<a class="jxr_linenumber" name="L132" href="#L132">132</a>     }
-<a class="jxr_linenumber" name="L133" href="#L133">133</a>     
-<a class="jxr_linenumber" name="L134" href="#L134">134</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">static</strong> <strong class="jxr_keyword">boolean</strong> containsInsertOnDuplicateKey(<strong class="jxr_keyword">final</strong> SQLStatement sqlStatement) {
-<a class="jxr_linenumber" name="L135" href="#L135">135</a>         <strong class="jxr_keyword">return</strong> sqlStatement instanceof InsertStatement &amp;&amp; ((InsertStatement) sqlStatement).getOnDuplicateKeyColumns().isPresent();
-<a class="jxr_linenumber" name="L136" href="#L136">136</a>     }
-<a class="jxr_linenumber" name="L137" href="#L137">137</a> }
+<a class="jxr_linenumber" name="L115" href="#L115">115</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">static</strong> ProxyBackendHandler createSingleStatementHandler(<strong class="jxr_keyword">final</strong> DatabaseType databaseType, <strong class="jxr_keyword">final</strong> String sql, <strong class="jxr_keyword">final</strong> SQLStatement sqlStatement, <strong class="jxr_keyword">final</strong> List&lt;Object&gt; binaryLiteralValues,
+<a class="jxr_linenumber" name="L116" href="#L116">116</a>                                                                     <strong class="jxr_keyword">final</strong> MySQLComQueryPacket packet, <strong class="jxr_keyword">final</strong> ConnectionSession connectionSession) <strong class="jxr_keyword">throws</strong> SQLException {
+<a class="jxr_linenumber" name="L117" href="#L117">117</a>         <strong class="jxr_keyword">if</strong> (binaryLiteralValues.isEmpty()) {
+<a class="jxr_linenumber" name="L118" href="#L118">118</a>             <strong class="jxr_keyword">return</strong> ProxyBackendHandlerFactory.newInstance(databaseType, sql, sqlStatement, connectionSession, packet.getHintValueContext());
+<a class="jxr_linenumber" name="L119" href="#L119">119</a>         }
+<a class="jxr_linenumber" name="L120" href="#L120">120</a>         ShardingSphereMetaData metaData = ProxyContext.getInstance().getContextManager().getMetaDataContexts().getMetaData();
+<a class="jxr_linenumber" name="L121" href="#L121">121</a>         SQLStatementContext sqlStatementContext = <strong class="jxr_keyword">new</strong> SQLBindEngine(metaData, connectionSession.getCurrentDatabaseName(), packet.getHintValueContext()).bind(sqlStatement);
+<a class="jxr_linenumber" name="L122" href="#L122">122</a>         <strong class="jxr_keyword">if</strong> (sqlStatementContext instanceof ParameterAware) {
+<a class="jxr_linenumber" name="L123" href="#L123">123</a>             ((ParameterAware) sqlStatementContext).bindParameters(binaryLiteralValues);
+<a class="jxr_linenumber" name="L124" href="#L124">124</a>         }
+<a class="jxr_linenumber" name="L125" href="#L125">125</a>         QueryContext queryContext = <strong class="jxr_keyword">new</strong> QueryContext(sqlStatementContext, sql, binaryLiteralValues, packet.getHintValueContext(), connectionSession.getConnectionContext(), metaData, <strong class="jxr_keyword">true</strong>);
+<a class="jxr_linenumber" name="L126" href="#L126">126</a>         <strong class="jxr_keyword">return</strong> ProxyBackendHandlerFactory.newInstance(databaseType, queryContext, connectionSession, <strong class="jxr_keyword">true</strong>);
+<a class="jxr_linenumber" name="L127" href="#L127">127</a>     }
+<a class="jxr_linenumber" name="L128" href="#L128">128</a>     
+<a class="jxr_linenumber" name="L129" href="#L129">129</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">static</strong> <strong class="jxr_keyword">boolean</strong> isSuitableMultiStatementsSQLStatement(<strong class="jxr_keyword">final</strong> SQLStatement sqlStatement) {
+<a class="jxr_linenumber" name="L130" href="#L130">130</a>         <strong class="jxr_keyword">return</strong> containsInsertOnDuplicateKey(sqlStatement) || sqlStatement instanceof UpdateStatement || sqlStatement instanceof DeleteStatement;
+<a class="jxr_linenumber" name="L131" href="#L131">131</a>     }
+<a class="jxr_linenumber" name="L132" href="#L132">132</a>     
+<a class="jxr_linenumber" name="L133" href="#L133">133</a>     <strong class="jxr_keyword">private</strong> <strong class="jxr_keyword">static</strong> <strong class="jxr_keyword">boolean</strong> containsInsertOnDuplicateKey(<strong class="jxr_keyword">final</strong> SQLStatement sqlStatement) {
+<a class="jxr_linenumber" name="L134" href="#L134">134</a>         <strong class="jxr_keyword">return</strong> sqlStatement instanceof InsertStatement &amp;&amp; ((InsertStatement) sqlStatement).getOnDuplicateKeyColumns().isPresent();
+<a class="jxr_linenumber" name="L135" href="#L135">135</a>     }
+<a class="jxr_linenumber" name="L136" href="#L136">136</a> }
 </pre>
 <hr/>
 <div id="footer">Copyright &#169; 2026 <a href="https://www.apache.org/">The Apache Software Foundation</a>. All rights reserved.</div>

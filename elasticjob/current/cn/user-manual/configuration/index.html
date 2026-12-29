@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
     <meta name="generator" content="Hugo 0.83.1" />
     <meta name="description" content="">
-    <meta name="buildDate" content="2026-12-25 08:17:05">
+    <meta name="buildDate" content="2026-12-29 08:21:06">
 
 
     <link rel="shortcut icon" href="https://shardingsphere.apache.org/elasticjob/images/favicon.png" type="image/x-icon" />
@@ -13,19 +13,19 @@
     <title>配置手册 :: ElasticJob</title>
     
     
-    <link href="https://shardingsphere.apache.org/elasticjob/current/css/nucleus.css?1798157825" rel="stylesheet">
-    <link href="https://shardingsphere.apache.org/elasticjob/current/css/font-awesome.min.css?1798157825" rel="stylesheet">
-    <link href="https://shardingsphere.apache.org/elasticjob/current/css/hybrid.css?1798157825" rel="stylesheet">
-    <link href="https://shardingsphere.apache.org/elasticjob/current/css/featherlight.min.css?1798157825" rel="stylesheet">
-    <link href="https://shardingsphere.apache.org/elasticjob/current/css/perfect-scrollbar.min.css?1798157825" rel="stylesheet">
-    <link href="https://shardingsphere.apache.org/elasticjob/current/css/auto-complete.css?1798157825" rel="stylesheet">
-    <link href="https://shardingsphere.apache.org/elasticjob/current/css/theme.css?1798157825" rel="stylesheet">
-    <link href="https://shardingsphere.apache.org/elasticjob/current/css/hugo-theme.css?1798157825" rel="stylesheet">
+    <link href="https://shardingsphere.apache.org/elasticjob/current/css/nucleus.css?1798503666" rel="stylesheet">
+    <link href="https://shardingsphere.apache.org/elasticjob/current/css/font-awesome.min.css?1798503666" rel="stylesheet">
+    <link href="https://shardingsphere.apache.org/elasticjob/current/css/hybrid.css?1798503666" rel="stylesheet">
+    <link href="https://shardingsphere.apache.org/elasticjob/current/css/featherlight.min.css?1798503666" rel="stylesheet">
+    <link href="https://shardingsphere.apache.org/elasticjob/current/css/perfect-scrollbar.min.css?1798503666" rel="stylesheet">
+    <link href="https://shardingsphere.apache.org/elasticjob/current/css/auto-complete.css?1798503666" rel="stylesheet">
+    <link href="https://shardingsphere.apache.org/elasticjob/current/css/theme.css?1798503666" rel="stylesheet">
+    <link href="https://shardingsphere.apache.org/elasticjob/current/css/hugo-theme.css?1798503666" rel="stylesheet">
     
-      <link href="https://shardingsphere.apache.org/elasticjob/current/css/theme-white.css?1798157825" rel="stylesheet">
+      <link href="https://shardingsphere.apache.org/elasticjob/current/css/theme-white.css?1798503666" rel="stylesheet">
     
 
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/jquery-2.x.min.js?1798157825"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/jquery-2.x.min.js?1798503666"></script>
     
     <script>
       var _hmt = _hmt || [];
@@ -234,14 +234,14 @@
     <span data-search-clear=""><i class="fa fa-close"></i></span>
 </div>
 
-<script type="text/javascript" src="https://shardingsphere.apache.org/elasticjob/current/js/lunr.min.js?1798157825"></script>
-<script type="text/javascript" src="https://shardingsphere.apache.org/elasticjob/current/js/auto-complete.js?1798157825"></script>
+<script type="text/javascript" src="https://shardingsphere.apache.org/elasticjob/current/js/lunr.min.js?1798503666"></script>
+<script type="text/javascript" src="https://shardingsphere.apache.org/elasticjob/current/js/auto-complete.js?1798503666"></script>
 <script type="text/javascript">
     
         var baseurl = "\/cn";
     
 </script>
-<script type="text/javascript" src="https://shardingsphere.apache.org/elasticjob/current/js/search.js?1798157825"></script>
+<script type="text/javascript" src="https://shardingsphere.apache.org/elasticjob/current/js/search.js?1798503666"></script>
 
     
   </div>
@@ -2224,6 +2224,22 @@
 <p><strong>jobParameter:</strong></p>
 <p>可通过传递该参数为作业调度的业务方法传参，用于实现带参数的作业
 例：每次获取的数据量、作业实例从数据库读取的主键等。</p>
+<p><strong>failover:</strong></p>
+<p>实例下线时，如果它正在运行某个分片项，其他实例会接管该分片项。
+失效转移会让每个分片项至少运行一次，因此分片项可能被运行不止一次。作业必须实现幂等，即重复运行的效果与只运行一次相同。</p>
+<ul>
+<li>未开启 <code>staticSharding</code> 时，实例下线会触发重新分片，新的分片结果在作业的下一次执行时生效。</li>
+<li>开启 <code>staticSharding</code> 时，由失效转移接管该分片项。这要求同时开启 <code>failover</code> 和 <code>monitorExecution</code>，参见 <code>staticSharding</code>。失效转移不依赖 reconcile，下文会说明 reconcile。</li>
+</ul>
+<p>reconcile 是周期性检查，每 <code>reconcileIntervalMinutes</code> 分钟运行一次（默认 <code>10</code> 分钟）。如果仍有分片项归属于已下线的实例，它会触发重新分片。对于已开启 <code>staticSharding</code> 且已完成分片的作业，它不会重新分片。</p>
+<p>实例关闭时，如果其中一些分片项已排队但尚未开始执行，这些分片项按以下规则处理：</p>
+<ul>
+<li>同时开启 <code>failover</code> 和 <code>monitorExecution</code> 时，仍分配给该实例的分片项会保留 <code>running</code> 节点，由其他实例通过失效转移接管。</li>
+<li>否则，这些分片项的 <code>running</code> 节点会被移除，使其他实例不会一直跳过它们。</li>
+<li>无论哪种情况，这些分片项都不会在已关闭的实例上执行。</li>
+</ul>
+<p>实例重新获得注册中心连接后，会重新创建其实例节点（即标记该实例在线的记录），因此其他实例会看到该实例先下线，再重新上线。未开启 <code>staticSharding</code> 时，作业随之重新分片，执行的防护令牌（fencing token，即每次分片项被重新分配时递增的数字）也会增加。</p>
+<p>在 Nacos 注册中心上，选主、失效转移和 guarantee 的 latch 只在一个 JVM（即一个 Java 进程）内生效。latch 的作用是让同一时间只有一个作业实例执行某项任务，但在 Nacos 上它不会排斥其他 JVM 中的作业实例。防护令牌不受影响。ElasticJob 通过 compare-and-set 递增它，这样的更新只有在注册中心上的值仍与 ElasticJob 读取到的值一致时才会成功。详情请参见 <a href="https://shardingsphere.apache.org/elasticjob/current/cn/user-manual/configuration/registry-center/nacos">Nacos</a>。</p>
 <p><strong>monitorExecution:</strong></p>
 <p>每次作业执行时间和间隔时间均非常短的情况，建议不监控作业运行时状态以提升效率。
 因为是瞬时状态，所以无必要监控。请用户自行增加数据堆积监控。并且不能保证数据重复选取，应在作业中实现幂等性。
@@ -2275,6 +2291,8 @@
 因此之后启动的实例不会分到分片项，已下线实例的分片项也不会转给其他实例。
 如果实例下线时正在执行自己的分片项，失效转移可以在其他实例上把这些分片项再执行一次，前提是同时开启 <code>failover</code> 和 <code>monitorExecution</code>。
 之后这些分片项不再执行，直到作业实例 ID（由 IP 地址和进程号组成）相同的实例重新上线，或者作业重新分片。
+只有一个分片项且使用 <code>SINGLE_SHARDING_BALANCE</code> 分片策略的作业，即使启用了 <code>staticSharding</code>，每次运行后也会把分片项轮到下一个实例。
+轮到的实例已经下线时，作业会重新分片，使作业继续运行。
 修改 <code>shardingTotalCount</code> 或 <code>label</code> 仍会触发重新分片。</p>
 <p><strong>maxWaitMillis:</strong></p>
 <p>分片、主节点选举等协调等待循环在等待注册中心状态变化时的最长阻塞时间，单位毫秒，每次等待单独计算。超时或等待线程被中断后，将停止等待，并通过作业错误处理器上报，作业继续执行。默认值为 <code>60000</code>。</p>
@@ -2298,8 +2316,14 @@
 <li>中断执行该分片项的线程；</li>
 <li>在事件追踪中将该分片项记录为失败，失败原因为执行超时，并将本次作业执行的状态上报为 <code>TASK_ERROR</code>；</li>
 <li>以 <code>JobExecutionTimeoutException</code>（位于 <code>org.apache.shardingsphere.elasticjob.kernel.infra.exception</code> 包）调用作业错误处理器，该异常包含分片项和超时时间，其堆栈为超时时刻执行该分片项的线程的堆栈，可据此定位作业卡在何处；</li>
-<li>不再等待该分片项，作业执行无需等待它即可结束，包括清除分片项的运行状态。</li>
+<li>不再等待该分片项，作业执行即可结束。</li>
 </ol>
+<p>线程可能仍在运行，因此在它返回之前：</p>
+<ul>
+<li>本作业实例不会再次运行该分片项。该分片项的 <code>running</code> 节点（记录其正在哪个实例上运行）和失效转移记录会保留到线程返回为止；</li>
+<li>本实例上该作业的每次触发都会被错过，无论是否开启 <code>monitorExecution</code>；</li>
+<li>开启 <code>misfire</code> 时，线程返回后的第一次执行会在其正常运行之后，补跑一次被错过的执行。</li>
+</ul>
 <p>启用超时后，所有分片项（即使作业只有一个分片项）都将由作业线程池执行，而不是由调度线程执行。未启用超时时，只有一个分片项的作业仍由调度线程执行。
 启用超时后，如果通过 <code>shutdown</code> 方法关闭作业时本次执行尚未结束，未完成的分片项会被中断（仍在排队的分片项不再执行）并记录为失败，本次作业执行上报为 <code>TASK_ERROR</code>，作业错误处理器不会因此被调用。在分片项内调用 <code>shutdown</code> 时，执行它的线程在关闭完成后才被中断。</p>
 <p><em>超时是协作式的。</em> Java 无法强制停止线程，中断只会设置线程的中断标志，并唤醒阻塞在 <code>Thread.sleep()</code>、<code>Object.wait()</code>、<code>BlockingQueue.take()</code> 等可中断操作上的线程，使其抛出 <code>InterruptedException</code>。
@@ -2331,17 +2355,18 @@
 </tr>
 </tbody>
 </table>
-<p>不响应中断的作业：</p>
+<p>忽略中断的作业：</p>
 <ul>
 <li>会在后台继续运行，并一直占用作业线程池中的一个线程，直到自行返回；</li>
-<li>不再被跟踪，其分片项的运行状态会和其他失败的分片项一样被清除。下一次触发时该分片项会再次执行，如果上一次的执行仍未结束，两次执行将重叠，因此作业应保证幂等；</li>
-<li>如果它占满了线程池中的线程（例如 <code>SINGLE_THREAD</code> 线程池的唯一线程），后续分片项将在线程池队列中排队，超时时间不计入排队时间，并且作业执行会等待它们。请使用线程数更多的线程池，并让作业响应中断。</li>
+<li>线程返回之前，本作业实例不会再次运行该分片项。其他实例可能在此期间通过失效转移接管该分片项，两次运行可能重叠，因此作业必须实现幂等；</li>
+<li>线程返回之前，本实例上该作业会一直标记为运行中，即使作业已不再将该分片项分配给本实例。在此期间，本实例上的手动触发和失效转移都会被错过；</li>
+<li>如果它占满了线程池中的线程（例如 <code>SINGLE_THREAD</code> 线程池的唯一线程），后续分片项会在线程池队列中排队。超时时间不计入排队时间，作业执行会等待它们。如果它占满线程池中的全部线程，并直到自行返回才释放，排队中的分片项在本实例上永远不会开始执行。请使用线程数更多的线程池，并让作业响应中断。</li>
 </ul>
 <p>与其他功能的关系：</p>
 <ul>
 <li><code>jobErrorHandlerType</code>：超时与其他失败一样，由作业错误处理器处理，参见<a href="https://shardingsphere.apache.org/elasticjob/current/cn/user-manual/configuration/built-in-strategy/error-handler">内置错误处理策略列表</a>。对超时分片项的调用发生在本次执行的所有分片项的业务代码都已返回或超时之后；如果整整一个超时时间内没有新的分片项开始执行（例如线程都被不响应中断的分片项占用），则立即为已超时的分片项调用。与未配置超时时一样，错误处理器抛出的异常（例如 <code>THROW</code>）只有在作业只有一个分片项时才会抛给调用方。超时不限制错误处理器本身的执行时间，作业执行仍会等待它返回。</li>
 <li><code>misfire</code>：超时使作业执行更早结束，因此错过的任务会更早开始执行。错过任务的重新执行同样受超时限制。</li>
-<li><code>failover</code>：失效转移只接管已崩溃的作业服务器上的分片项。超时的分片项属于本次执行中失败的分片项，不会失效转移到其他作业服务器，而是在下一次触发时再次执行。</li>
+<li><code>failover</code>：失效转移只接管已崩溃的作业服务器上的分片项。超时的分片项属于本次执行中失败的分片项，不会失效转移到其他作业服务器。该分片项会在下一次触发时再次执行；如果作业忽略中断，则在其线程返回之后的第一次触发时再次执行。</li>
 <li>注册中心：该属性仅在配置后才会写入作业配置。旧版本无法读取配置了执行超时的作业配置，因此需要先升级所有作业服务器和控制台，再配置该属性。</li>
 </ul>
 <h2 id="作业监听器配置项">作业监听器配置项</h2>
@@ -3465,17 +3490,17 @@ JobConfiguration reportConfig <span style="color:#f92672">=</span> JobConfigurat
     <div style="left: -1000px; overflow: scroll; position: absolute; top: -1000px; border: none; box-sizing: content-box; height: 200px; margin: 0px; padding: 0px; width: 200px;">
       <div style="border: none; box-sizing: content-box; height: 200px; margin: 0px; padding: 0px; width: 200px;"></div>
     </div>
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/clipboard.min.js?1798157825"></script>
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/perfect-scrollbar.min.js?1798157825"></script>
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/perfect-scrollbar.jquery.min.js?1798157825"></script>
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/jquery.sticky.js?1798157825"></script>
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/featherlight.min.js?1798157825"></script>
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/html5shiv-printshiv.min.js?1798157825"></script>
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/highlight.pack.js?1798157825"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/clipboard.min.js?1798503666"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/perfect-scrollbar.min.js?1798503666"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/perfect-scrollbar.jquery.min.js?1798503666"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/jquery.sticky.js?1798503666"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/featherlight.min.js?1798503666"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/html5shiv-printshiv.min.js?1798503666"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/highlight.pack.js?1798503666"></script>
     <script>hljs.initHighlightingOnLoad();</script>
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/modernizr.custom.71422.js?1798157825"></script>
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/learn.js?1798157825"></script>
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/hugo-learn.js?1798157825"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/modernizr.custom.71422.js?1798503666"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/learn.js?1798503666"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/hugo-learn.js?1798503666"></script>
 
     
 

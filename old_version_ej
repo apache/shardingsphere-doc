@@ -1,348 +1,470 @@
-commit 5b5912ba05b7f84c42b5df08db4cf19926eed1d8
+commit 84918b8446f88fdf10c03938fea1cd3f3ce59d10
 Author: Hengqian Ling <linghengqian@outlook.com>
-Date:   Thu Dec 24 22:40:47 2026 +0800
+Date:   Mon Dec 28 10:26:04 2026 +0800
 
-    Fix #2643: Failover takes over items which a gracefully shut down instance is still executing (#2655)
-    
-    * Keep sharding items which a gracefully shut down instance is still executing
-    
-    When an instance shuts down gracefully, its instance node is removed while its
-    sharding items may still be executing. Another instance then took them over
-    through failover, and they ran twice.
-    
-    The instance writes an ephemeral graceful shutdown node listing the sharding
-    items it is still processing, before it removes its instance node. The failover
-    listener skips those items when the instance goes away. Items which are queued
-    and have not started are still taken over, and crashed instances are handled
-    as before.
-    
-    * Fix checkstyle violations and the JDK 8 child process of the graceful shutdown test
-    
-    Move the skip of the executing sharding items into its own method, to keep the
-    nesting of the if statements within the limit. Catch the exception of the
-    graceful shutdown node with the checkstyle suppression used elsewhere, as it
-    must not stop the shutdown.
-    
-    The child processes of FailoverGracefulShutdownTest no longer pass --add-opens,
-    which JDK 8 does not know, and the test does not need it.
-    
-    * Document the main method of the child process of the graceful shutdown test, for checkstyle
-    
-    * Suppress checkstyle for the main method of the child process, as the repository does for its main methods
-    
-    * Keep the items taken over from a gracefully shut down instance, and write the graceful shutdown node on JVM termination too
-    
-    The failover branch of JobCrashedJobListener took over the items which the
-    instance was executing after a failover, without checking the graceful shutdown
-    node, so they ran twice. Both branches now skip the items which are still executed.
-    
-    The graceful shutdown node was written by JobScheduler#shutdown only, so a JVM
-    termination through the Quartz shutdown hook removed the instance node without it.
-    The shutdown hook plugin writes the node now, from the executor which is put into
-    the scheduler context, before it removes the leader and the instance node.
-    
-    * Correct the comment about the takeover of the items which a gracefully shut down instance still executes, and skip the graceful node without a job instance
-    
-    * Extract the takeover of the failovering items, to keep the nesting within the checkstyle limit
-    
-    * Atomic start of sharding items against the graceful shutdown, and clear the stale graceful node on start
-    
-    An item which starts while the job shuts down could run without being listed in the graceful
-    shutdown node. Starting an item and the check of the shutdown now happen under one lock, which
-    prepareShutdown also takes, so the node lists every item which runs.
-    
-    A graceful shutdown node left by an earlier scheduler of the same job in this JVM is removed when
-    the instance is persisted online again. The temporary directory of the test is deleted, and the
-    end-to-end test which shuts down after the last fire gets a 20 second margin for slow setup.
-    
-    * Let items which the job starts after a shutdown is prepared run, as before
-    
-    The check of the shutdown in processItem made every sharding item which starts after
-    prepareShutdown never run, which ElasticJobExecutorTest does not expect. The misfire
-    rounds already stop at the shutdown, and the items which have not started are abandoned
-    at completion, so the check is not needed. The lock still makes the start and the
-    registration of the thread atomic.
-    
-    The end-to-end tests which fire after the last fire use a 20 second margin in every
-    test, as the cron fire time is computed before the setup, which is slow on Windows.
-    
-    * Keep items executing during graceful shutdown out of failover
-    
-    Snapshot the processing items atomically with starting sharding items, and stop starting new items after the snapshot.
-    The legacy crashed running item listener skips items listed by the graceful shutdown node of an unavailable instance.
-    
-    * Correct the comment on sharding items refused after the graceful shutdown snapshot
-    
-    * Clear the executing failover node of an item kept for graceful shutdown
-    
-    When the kept item returns, the instance releases its running node and also clears the executing failover node it still owns.
-    
-    * Add regression tests for the graceful shutdown items of failover
-    
-    Cover the snapshot of processing items refusing later starts, and the legacy crashed running item listener skipping items which a gracefully shut down instance still executes.
-    
-    * Release refused sharding items by their owner instead of reporting them completed
-    
-    A sharding item refused after the graceful shutdown snapshot is not reported as completed with the others, which removed the running nodes of all of them, including those which another instance had taken over. It is released by its owner, the same way as the other items which do not run. Releasing the running node of an item also clears the failover nodes which the instance still holds for it.
-    
-    * Take over the items of a gracefully shut down instance once its node is gone, and release refused items by their owner
-    
-    The graceful shutdown node is ephemeral, so its removal means the instance is gone, and nothing releases the items which it still ran. Their running nodes kept the resharding from running them. The listener now takes over the items whose running nodes still belong to the instance.
-    
-    On a job with failover, the items which have not started were removed with an unconditional removal, which depended on how the registry center handles an interrupted thread. They are released by their owner now, as on a job without failover. The failover nodes are checked the same way as the running node.
-    
-    * Keep the running node of a queued sharding item on a job with failover
-    
-    Releasing the running node of a queued item by its owner, on every job, removed the node which the failover of another instance takes the item over with. A job with failover keeps it again, as the bootstrap test for the queued item expects. A job without failover still releases it by its owner, and the removal no longer depends on how the registry center handles an interrupted thread.
-    
-    * State the at-least-once takeover of items which still run when the graceful shutdown node is removed
-    
-    * Remove registry center data only if its value equals the expected value
-    
-    * Remove running and failover nodes of a completed item only if the job instance owns them
-    
-    The job instance which executed a sharding item is passed explicitly to its completion and
-    to the release of its running node. The nodes are removed only while they still belong to
-    that instance, so an item which another instance has taken over keeps the node of that
-    instance. The instance is passed explicitly because the job instance may already have been
-    removed by JobRegistry.shutdown when the completion runs.
-    
-    * Remove another instance's running node only under the leader latch and only if owned
-    
-    Failover, the legacy takeover and the reconnect of an instance removed the running node of a
-    sharding item without checking who owned it, so a node which another instance had written
-    could be removed. The removal now compares the owner, and the removal of a node owned by
-    another instance runs under FailoverNode.LATCH, so that two instances reacting to the same
-    removal cannot interleave their read and their delete.
-    
-    The failover flag of a crashed item is still created before its running node is removed, and
-    it is created only while the running node belongs to the crashed instance.
-    
-    The legacy takeover treated an instance as crashed when its server was not enabled, so an
-    instance on a disabled server had the items it was still running taken over. An instance is
-    now crashed only when its instance node is gone. The reconnect clears the running nodes of the
-    local sharding items only if they still belong to this instance.
-    
-    * Log a warning when the graceful shutdown node cannot be keyed by a job instance
-    
-    The graceful shutdown node is keyed by the job instance ID. Without a job instance there is no
-    ID, so the node is not written and the instance is removed as before. The shutdown now logs a
-    warning in that case instead of skipping the node silently.
-    
-    * Rewrap the comment of the ZooKeeper removeIfEquals to the Spotless format
-    
-    * Pause the last fire test until the scheduled fire time has passed
-    
-    * Stabilize the timing dependent tests of the job scheduler and the schedule bootstrap
-    
-    Take the two test files from the test-only commits of #2657, so that the Windows JDK 25 job no longer fails on an unfinished Mockito stubbing that the flaky shutdown listener test leaves behind. Once #2657 is merged, rebasing drops this commit as already applied.
-    
-    * Describe the fix of #2643 in plain words in the release notes
-    
-    * Skip the graceful shutdown write while the registry center is unavailable
-    
-    The JVM shutdown hook writes the graceful shutdown node before it removes the
-    leader and the instance. While the connection to the registry center is
-    unavailable, the client retries that write for a long time, which delays the
-    removal of the leader and the instance by as much as the removal itself takes.
-    The instance node of an unreachable instance goes away with its session, so
-    the write is skipped then, and the sharding items which are still executing
-    may be taken over, as they were before the graceful shutdown node existed.
-    
-    Add tests for the hook and for the graceful shutdown node of InstanceService.
-    
-    * List the abstract methods added to the registry center API in the release notes
-    
-    CoordinatorRegistryCenter got two abstract methods, compareAndSet and
-    removeIfEquals, so a registry center provider outside this repository has to
-    implement them.
-    
-    * Cover the failover and registry center changes with more tests
-    
-    Add tests for removeIfEquals of the ZooKeeper, etcd and Nacos registry
-    centers (a closed client, a lost connection, a node which was written after
-    it was read, a node which is gone, a value which differs), for
-    JobNodeStorage#removeJobNodeIfEquals and for ExecutionService#isRunningOwnedBy.
-    
-    Add tests for the executor: the completion which is registered when the
-    thread is interrupted after every sharding item returned, and without a job
-    instance when a sharding item cannot be created, and the processing items.
-    Add tests for the graceful shutdown listener of FailoverListenerManager, for
-    the connection state listener when the job is shut down meanwhile, and for
-    the completion of sharding items with and without failover.
-    
-    FailoverListenerManagerTest removes the job "test_job" from the JobRegistry
-    before and after each test. Some tests of the module leave it registered, and
-    assertJobCrashedJobListenerWhenFailoverDisabled only passes while it is
-    absent, so the class failed with some random orders of the tests.
-    
-    * Rewrap the comment of the helper which takes over flagged items of a job with a label
-    
-    * Address the review of the graceful shutdown of failover
-    
-    A job with a label takes over the sharding items which a job instance without the label has
-    flagged, also when every failovering item of the job instance which is gone is still executed.
-    
-    A failovering item is flagged, and its running node removed, only while the item is still failed
-    over by the job instance which is gone, under the leader latch of the takeover, so that two
-    instances which react to the same removal do not both take it over.
-    
-    The listeners of the removed job instances and of the graceful shutdown nodes leave a job
-    instance which is online again, which is the case when the same job is started again in the same
-    JVM, and the listener of the graceful shutdown nodes does not fail if the job is shut down
-    meanwhile. The instance node is written before the stale graceful shutdown node is removed, and
-    the job instance is read once, before the registry center is called. The graceful shutdown node
-    is not written if the data of the job has been removed, as it would create the root node of a
-    job without configuration again.
-    
-    The executor reads the job instance before it writes the running nodes, so that the completion
-    removes them also if the job is shut down meanwhile or the sharding items cannot be created.
-    
-    Document the at-least-once rule of failover, the graceful shutdown, the failover option and the
-    graceful shutdown node, state the contract of removeIfEquals more precisely, and list the change
-    of JobFacade in the release notes.
-    
-    The end-to-end test of the graceful shutdown waits for the shutdown of the instance, checks that
-    the other instance takes the sharding item over when the session of the first one ends while the
-    item is still executed, and reports the events and the output of the two JVMs when it fails. A
-    test which expects a job without a job instance no longer depends on the order of the tests.
-    
-    * Pin the early return of the listener of removed job instances for a job with a label
-    
-    A job with a label does not take over the sharding items which others have flagged on account
-    of a job instance which is online again. Remove an assertion of the end-to-end test of the
-    graceful shutdown which cannot fail, and say in the documentation that the resharding goes on
-    when the wait for the running sharding items is over.
-    
-    * Make the sentence about an assigned running sharding item unambiguous
-    
-    State which sharding item is meant by "still running" in the documentation of the graceful
-    shutdown of failover.
+    Fence sharding items when the registry center connection is lost (#1549) (#2656)
+    
+    Fence the sharding items of a job instance whose registry center session is lost with a fencing token, so that an item which another instance has taken over is not run again by the old one.
+    
+    Fixes #1549.
+    Fixes #2680.
+    Fixes #2840.
+    Fixes #2843.
+    Fixes #2844.
 
 diff --git a/docs/content/features/elastic.cn.md b/docs/content/features/elastic.cn.md
-index 7ca2140db..76505379e 100644
+index 76505379e..5f9f8021d 100644
 --- a/docs/content/features/elastic.cn.md
 +++ b/docs/content/features/elastic.cn.md
-@@ -74,7 +74,7 @@ ElasticJob 并无作业调度中心节点，而是基于部署作业框架的程
- ### 注册中心数据结构
+@@ -105,11 +105,15 @@ ElasticJob 并无作业调度中心节点，而是基于部署作业框架的程
+ | 子节点名     | 临时节点 | 描述                                          |
+ |----------|:-----|:--------------------------------------------|
+ | instance | 否    | 执行该分片项的作业运行实例主键                             |
++| fence    | 否    | 分片项最近一次分配的 fencing token，以及被分配到的作业运行实例主键，格式为 `<token>:<作业运行实例主键>`。重分片没有把分片项分配给任何实例时，主键为空 |
++| instance\fenced | 否 | 由写 `fence` 节点的版本和 `instance` 节点一起创建，值为这次分片的 fencing token。没有该节点说明 `instance` 节点是没有 fencing token 的版本写的，此时由 `instance` 节点决定分片项在哪个实例上运行 |
+ | running  | 是/否  | 分片项正在运行的状态，节点值为正在执行该分片项的作业运行实例主键<br />仅配置 monitorExecution 时有效<br />开启 failover 时为持久节点，以便作业实例崩溃后仍能找到其正在运行的分片项并进行失效转移，否则为临时节点 |
+ | failover | 是    | 如果该分片项被失效转移分配给其他作业服务器，则此节点值记录执行此分片的作业运行实例主键 |
+ | misfire  | 否    | 是否开启错过任务重新执行                                |
+ | disabled | 否    | 是否禁用此分片项                                    |
  
- 注册中心在定义的命名空间下，创建作业名称节点，用于区分不同作业，所以作业一旦创建则不能修改作业名称，如果修改名称将视为新的作业。
--作业名称节点下又包含5个数据子节点，分别是 config, instances, sharding, servers 和 leader。
-+作业名称节点下又包含6个数据子节点，分别是 config, instances, graceful-shutdown, sharding, servers 和 leader。
- 
- ### config 节点
- 
-@@ -89,6 +89,13 @@ ElasticJob 并无作业调度中心节点，而是基于部署作业框架的程
- 作业运行实例主键均为临时节点，当作业实例上线时注册，下线时自动清理。注册中心监控这些节点的变化来协调分布式作业的分片以及高可用。
- 可在作业运行实例节点写入 TRIGGER 表示该实例立即执行一次。
- 
-+### graceful-shutdown 节点
++只有一个分片项且使用 `SINGLE_SHARDING_BALANCE` 分片策略的作业，还会直接在作业名称节点下写两个节点：`next-job-instance-ip` 是下一次运行分片项的实例的服务器 IP，`fenced-next-job-instance-ip` 是写 `fence` 节点的版本最近一次写入前者的服务器 IP，该版本写下一个服务器 IP 期间，后者同时保存新旧两个值（逗号分隔）。`next-job-instance-ip` 中的服务器 IP 如果不在后者里，说明是没有 fencing token 的版本写的，此时由它决定分片项在哪个实例上运行。
 +
-+优雅关闭的作业运行实例会在删除 instances 下自己的节点之前，在此写入一个以其主键命名的子节点。
-+节点值是该作业运行实例仍在执行的分片项序号，以逗号分隔，没有则为空。
-+只要该节点存在，其他作业运行实例就不会接管它列出的分片项。
-+该节点是临时节点，会随作业运行实例的会话一起被删除，届时失效转移会接管仍在其上运行的分片项。
-+
- ### sharding 节点
+ ### servers 节点
  
- 作业分片信息，子节点是分片项序号，从零开始，至分片总数减一。
+ 作业服务器信息，子节点是作业服务器的 IP 地址。IPv6 地址使用规范压缩写法，例如 `2001:db8::1`。
+@@ -124,14 +128,15 @@ ElasticJob 并无作业调度中心节点，而是基于部署作业框架的程
+ 
+ leader节点是内部使用的节点，如果对作业框架原理不感兴趣，可不关注此节点。
+ 
+-| 子节点名                 | 临时节点 | 描述                                                                                                              |
+-|----------------------|:-----|:----------------------------------------------------------------------------------------------------------------|
+-| election\instance    | 是    | 主节点的作业运行实例主键<br />一旦该节点被删除将会触发重新选举<br />重新选举的过程中一切主节点相关的操作都将阻塞                                                    |
+-| election\latch       | 否    | 主节点选举的分布式锁<br />为 curator 的分布式锁使用                                                                               |
+-| sharding\necessary   | 否    | 是否需要重新分片的标记<br />如果分片总数或作业标签变化，或作业服务器节点上下线或启用/禁用，以及主节点选举，会触发设置重分片标记<br />主节点写入的分片结果如果已经过时，主节点会自己再次设置此标记并立即重新分片，连续最多分片三次<br />作业在下次执行时使用主节点重新分片，且中间不会被打断<br />作业执行时不会触发分片 |
+-| sharding\processing  | 是    | 主节点在分片时持有的节点<br />如果有此节点，所有的作业执行都将阻塞，直至分片结束<br />主节点重新分片时会一直持有此节点，直至分片结果为最新或已连续分片三次<br />主节点分片结束或主节点崩溃会删除此临时节点                                          |
+-| failover\items\分片项   | 否    | 一旦有作业崩溃，则会向此节点记录<br />当有空闲作业服务器时，会从此节点抓取需失效转移的作业项                                                               |
+-| failover\items\latch | 否    | 分配失效转移分片项时占用的分布式锁<br />为 curator 的分布式锁使用                                                                        |
++| 子节点名                   | 临时节点 | 描述                                                                                                              |
++|------------------------|:-----|:----------------------------------------------------------------------------------------------------------------|
++| election\instance      | 是    | 主节点的作业运行实例主键<br />一旦该节点被删除将会触发重新选举<br />重新选举的过程中一切主节点相关的操作都将阻塞                                                    |
++| election\latch         | 否    | 主节点选举的分布式锁<br />为 curator 的分布式锁使用                                                                               |
++| sharding\necessary     | 否    | 是否需要重新分片的标记<br />如果分片总数或作业标签变化，或作业服务器节点上下线或启用/禁用，以及主节点选举，会触发设置重分片标记<br />主节点写入的分片结果如果已经过时，主节点会自己再次设置此标记并立即重新分片，连续最多分片三次<br />作业在下次执行时使用主节点重新分片，且中间不会被打断<br />作业执行时不会触发分片 |
++| sharding\processing    | 是    | 主节点在分片时持有的节点<br />如果有此节点，所有的作业执行都将阻塞，直至分片结束<br />主节点重新分片时会一直持有此节点，直至分片结果为最新或已连续分片三次<br />主节点分片结束或主节点崩溃会删除此临时节点                                          |
++| sharding\fencing-token | 否    | 最近一次为分片项分配发放的 fencing token<br />每次通过分片或失效转移重新分配分片项、只有一个分片项且使用 `SINGLE_SHARDING_BALANCE` 分片策略的作业轮到下一个作业运行实例，或作业运行实例拿回分片时分配给它的分片项时递增。分配时会把它写入所分配分片项的 `fence` 节点，作业通过 `ShardingContext#getFencingToken()` 取得其分片项的令牌 |
++| failover\items\分片项     | 否    | 一旦有作业崩溃，则会向此节点记录<br />当有空闲作业服务器时，会从此节点抓取需失效转移的作业项                                                               |
++| failover\items\latch   | 否    | 分配失效转移分片项时占用的分布式锁<br />为 curator 的分布式锁使用                                                                        |
+ 
+ ### 流程图
+ 
 diff --git a/docs/content/features/elastic.en.md b/docs/content/features/elastic.en.md
-index 0fc6b5d9a..682c654b8 100644
+index 682c654b8..8f3088c4c 100644
 --- a/docs/content/features/elastic.en.md
 +++ b/docs/content/features/elastic.en.md
-@@ -73,7 +73,7 @@ The registration center is only used for job registration and monitoring informa
- ### Registry Data Structure
+@@ -104,11 +104,15 @@ Node details description:
+ | Child node name | Ephemeral node | Description                                                                                                                        |
+ |-----------------|:---------------|:-----------------------------------------------------------------------------------------------------------------------------------|
+ | instance        | NO             | The primary key of the job running instance that executes the shard                                                                |
++| fence           | NO             | The fencing token of the latest assignment of the shard item and the primary key of the job running instance it is assigned to, as `<token>:<primary key>`. The primary key is empty if a resharding has assigned the shard item to no instance |
++| instance\fenced | NO             | Written together with the `instance` node by a version which writes the `fence` node, with the fencing token of that sharding as its value. Without it, a version without fencing tokens has written the `instance` node, which then decides which instance runs the shard item |
+ | running         | YES/NO         | The running state of the shard item, the node value is the primary key of the job running instance that is executing the shard.<br/>Only valid when monitorExecution is configured.<br/>It is a persistent node when failover is enabled, so that the running shard items can still be found after a job instance crashes and failover can be performed; otherwise it is an ephemeral node |
+ | failover        | YES            | If the shard item is assigned to another job server by failover, this node value records the primary key of the job running instance that executes the shard |
+ | misfire         | NO             | Whether to restart the missed task                                                                                                 |
+ | disabled        | NO             | Whether to disable this shard                                                                                                      |
  
- The registration center creates a job name node under the defined namespace to distinguish different jobs, so once a job is created, the job name cannot be modified. If the name is modified, it will be regarded as a new job. 
--There are 5 data sub-nodes under the job name node, namely config, instances, sharding, servers and leader.
-+There are 6 data sub-nodes under the job name node, namely config, instances, graceful-shutdown, sharding, servers and leader.
- 
- ### config node
- 
-@@ -88,6 +88,13 @@ Therefore, even if Docker containers on different hosts have the same IP address
- The primary keys of the job running instance are all ephemeral nodes, which are registered when the job instance is online and automatically cleaned up when the job instance is offline. The registry monitors the changes of these nodes to coordinate the sharding and high availability of distributed jobs.
- You can write TRIGGER in the job running instance node to indicate that the instance will be executed once immediately.
- 
-+### graceful-shutdown node
++A job with a single shard item and the `SINGLE_SHARDING_BALANCE` sharding strategy also writes two nodes directly under the job name node: `next-job-instance-ip`, the server IP of the instance which runs the shard item next, and `fenced-next-job-instance-ip`, the server IP which a version that writes the `fence` node has written there last. While such a version writes the next one, the latter holds the old and the new server IP, separated by a comma. A server IP in `next-job-instance-ip` which the latter does not hold has been written by a version without fencing tokens, and it then decides which instance runs the shard item.
 +
-+A job running instance which shuts down gracefully writes a child node named after its primary key here, before it removes its node under instances.
-+The node value lists the sharding items which the job running instance is still executing, separated by commas, and is empty if there are none.
-+The other job running instances do not take over the sharding items which the node lists, as long as the node exists.
-+The node is an ephemeral node, so it is removed with the session of the job running instance, and failover takes over the sharding items which are still running on it then.
-+
- ### sharding node
+ ### servers node
  
- Job sharding information. The child node is the sharding item sequence number, starting from zero and ending with the total number of shards minus one.
-diff --git a/docs/content/features/failover.cn.md b/docs/content/features/failover.cn.md
-index 25768c270..1622c177c 100644
---- a/docs/content/features/failover.cn.md
-+++ b/docs/content/features/failover.cn.md
-@@ -50,4 +50,13 @@ ElasticJob 不会在本次执行过程中进行重新分片，而是等待下次
- 对于间隔较短的作业，会产生大量与注册中心的网络通信，对集群的性能产生影响。
- 而且间隔较短的作业并未见得关注单次作业的实时性，可以通过下次作业执行的重分片使所有的分片正确执行，因此不建议短间隔作业开启失效转移。
- 
--另外需要注意的是，作业本身的幂等性，是保证失效转移正确性的前提。
-+另外需要注意的是，失效转移是至少一次的：作业实例消失时，如果它的某次执行仍在进行，这次执行的分片项可能在其他作业实例上再执行一次，两次执行可能重叠。
-+因此作业本身的幂等性，是保证失效转移正确性的前提。
-+
-+## 优雅关闭
-+
-+作业实例优雅关闭时如果仍在执行分片项，只要该作业实例还存活，其他作业实例就不会接管这些分片项。
-+重新分片会像等待其他作业实例上正在运行的分片项一样等待它们（见[配置](/cn/user-manual/configuration/)中的 `maxWaitMillis`），它们结束后或等待超时后再重新分配。
-+如果其他作业实例被分配到其中仍在运行的分片项，该作业实例在开启 `monitorExecution` 时会跳过本次作业的整个执行，而不只是这些分片项，这与遇到其他仍在运行的分片项时的行为一致。
-+如果作业实例在它们结束之前就退出，失效转移会接管它们。
-+作业实例尚未开始执行的分片项照常被接管。
-diff --git a/docs/content/features/failover.en.md b/docs/content/features/failover.en.md
-index e06f52344..163a140db 100644
---- a/docs/content/features/failover.en.md
-+++ b/docs/content/features/failover.en.md
-@@ -50,5 +50,14 @@ In a job scenario that takes a long time to run and has a long interval, failove
- For short-interval jobs, a large number of network communications with the registry will be generated, which will affect the performance of the cluster;
- Moreover, short-interval jobs do not necessarily pay attention to the real-time performance of a single job. You can use the re-shard of the next job execution to make all the items execute correctly. Therefore, it is not recommended to enable failover for short-interval jobs.
- 
--Another thing to note is that the idempotence of the job itself is a prerequisite to ensure the correctness of failover.
-+Another thing to note is that failover is at-least-once: when a job instance goes away while one of its executions is still running, the sharding items of that execution can be executed once more on another job instance, and the two runs can overlap.
-+So the idempotence of the job itself is a prerequisite to ensure the correctness of failover.
-+
-+## Graceful shutdown
-+
-+When a job instance shuts down gracefully while it is still executing sharding items, the other job instances do not take those items over for as long as the job instance is alive.
-+The resharding, which waits for running sharding items as it does for any other job instance (see `maxWaitMillis` in the [configuration](/en/user-manual/configuration/)), assigns them again once they have returned, or once the wait is over.
-+If a job instance is assigned a sharding item which is still running, it skips its execution of the job as a whole, not only that sharding item, as it does for any running sharding item when `monitorExecution` is enabled.
-+If the job instance ends before they return, failover takes them over.
-+The sharding items which the job instance has not started yet are taken over as usual.
- 
+ Job server information, the child node is the IP address of the job server. An IPv6 address is written in the canonical compressed form, such as `2001:db8::1`.
+@@ -129,5 +133,6 @@ The leader node is an internally used node. If you are not interested in the pri
+ | election\latch            | NO             | Distributed locks elected by the master node<br />Used for distributed locks of curator                                                                                                                                                                                                                                                                |
+ | sharding\necessary        | NO             | The flag for re-sharding. If the total number of shards or the label of the job changes, or the job server node goes online or offline or enabled/disabled, as well as the master node election, the re-sharded flag will be triggered. The master node sets it again itself if the sharding result is already outdated when it is written, and then shards again right away, with at most three shardings in a row. The master node is re-sharded without being interrupted in the middle<br />The sharding will not be triggered when the job is executed |
+ | sharding\processing       | YES            | The node held by the master node during sharding.<br />If there is this node, all job execution will be blocked until the sharding ends.<br />The master node holds it while it shards again, until the sharding result is up to date or it has sharded three times in a row.<br />The ephemeral node will be deleted when the master node sharding is over or the master node crashes                                                                                                      |
++| sharding\fencing-token    | NO             | The last fencing token which has been given out for an assignment of shard items.<br />It is increased whenever shard items are assigned again, by sharding or by failover, when a job with a single shard item and the `SINGLE_SHARDING_BALANCE` sharding strategy moves on to the next job running instance, or when a job running instance takes back a shard item which the sharding has assigned to it. The assignment writes it to the `fence` node of each shard item it assigns, and the job gets the token of its shard item from `ShardingContext#getFencingToken()`                         |
+ | failover\items\shard item | NO             | Once a job crashes, it will record to this node.<br />When there is an idle job server, it will grab the job items that need to failover from this node                                                                                                                                                                                                |
+ | failover\items\latch      | NO             | Distributed locks used when allocating failover shard items.<br /> Used by curator distributed locks                                                                                                                                                                                                                                                   |
 diff --git a/docs/content/user-manual/configuration/_index.cn.md b/docs/content/user-manual/configuration/_index.cn.md
-index fffa5ac47..f73d371a1 100644
+index f73d371a1..2d4f2918b 100644
 --- a/docs/content/user-manual/configuration/_index.cn.md
 +++ b/docs/content/user-manual/configuration/_index.cn.md
-@@ -121,6 +121,12 @@ ElasticJob 支持多种注册中心类型，详细配置请参见[注册中心
- 单个作业实例上的错过任务重新执行不依赖 `running` 节点。
- 如果因为同一实例上一次执行尚未结束而错过了触发，分片项仍会被标记为错过执行，开启 `misfire` 时会在本次执行结束后重新执行。
+@@ -107,6 +107,26 @@ ElasticJob 支持多种注册中心类型，详细配置请参见[注册中心
+ 可通过传递该参数为作业调度的业务方法传参，用于实现带参数的作业
+ 例：每次获取的数据量、作业实例从数据库读取的主键等。
  
 +**failover:**
 +
-+作业实例消失（例如崩溃）时，如果它的某次执行仍在进行，其他作业实例会接管这次执行的分片项。
-+失效转移是至少一次的：分片项可能在其他作业实例上再执行一次，两次执行可能重叠，因此作业必须保证幂等。
-+失效转移通过 `running` 节点找出需要转移的分片项，所以需要开启 `monitorExecution`（默认开启）。作业实例优雅关闭时的处理见[失效转移](/cn/features/failover/)。
++实例下线时，如果它正在运行某个分片项，其他实例会接管该分片项。
++失效转移会让每个分片项至少运行一次，因此分片项可能被运行不止一次。作业必须实现幂等，即重复运行的效果与只运行一次相同。
 +
- **maxTimeDiffSeconds:**
++- 未开启 `staticSharding` 时，实例下线会触发重新分片，新的分片结果在作业的下一次执行时生效。
++- 开启 `staticSharding` 时，由失效转移接管该分片项。这要求同时开启 `failover` 和 `monitorExecution`，参见 `staticSharding`。失效转移不依赖 reconcile，下文会说明 reconcile。
++
++reconcile 是周期性检查，每 `reconcileIntervalMinutes` 分钟运行一次（默认 `10` 分钟）。如果仍有分片项归属于已下线的实例，它会触发重新分片。对于已开启 `staticSharding` 且已完成分片的作业，它不会重新分片。
++
++实例关闭时，如果其中一些分片项已排队但尚未开始执行，这些分片项按以下规则处理：
++
++- 同时开启 `failover` 和 `monitorExecution` 时，仍分配给该实例的分片项会保留 `running` 节点，由其他实例通过失效转移接管。
++- 否则，这些分片项的 `running` 节点会被移除，使其他实例不会一直跳过它们。
++- 无论哪种情况，这些分片项都不会在已关闭的实例上执行。
++
++实例重新获得注册中心连接后，会重新创建其实例节点（即标记该实例在线的记录），因此其他实例会看到该实例先下线，再重新上线。未开启 `staticSharding` 时，作业随之重新分片，执行的防护令牌（fencing token，即每次分片项被重新分配时递增的数字）也会增加。
++
++在 Nacos 注册中心上，选主、失效转移和 guarantee 的 latch 只在一个 JVM（即一个 Java 进程）内生效。latch 的作用是让同一时间只有一个作业实例执行某项任务，但在 Nacos 上它不会排斥其他 JVM 中的作业实例。防护令牌不受影响。ElasticJob 通过 compare-and-set 递增它，这样的更新只有在注册中心上的值仍与 ElasticJob 读取到的值一致时才会成功。详情请参见 [Nacos](/cn/user-manual/configuration/registry-center/nacos)。
++
+ **monitorExecution:**
  
- 如果时间误差超过配置秒数则作业启动时将抛异常。
+ 每次作业执行时间和间隔时间均非常短的情况，建议不监控作业运行时状态以提升效率。
+@@ -188,6 +208,8 @@ ElasticJob 支持多种注册中心类型，详细配置请参见[注册中心
+ 因此之后启动的实例不会分到分片项，已下线实例的分片项也不会转给其他实例。
+ 如果实例下线时正在执行自己的分片项，失效转移可以在其他实例上把这些分片项再执行一次，前提是同时开启 `failover` 和 `monitorExecution`。
+ 之后这些分片项不再执行，直到作业实例 ID（由 IP 地址和进程号组成）相同的实例重新上线，或者作业重新分片。
++只有一个分片项且使用 `SINGLE_SHARDING_BALANCE` 分片策略的作业，即使启用了 `staticSharding`，每次运行后也会把分片项轮到下一个实例。
++轮到的实例已经下线时，作业会重新分片，使作业继续运行。
+ 修改 `shardingTotalCount` 或 `label` 仍会触发重新分片。
+ 
+ **maxWaitMillis:**
+@@ -217,7 +239,13 @@ ElasticJob 支持多种注册中心类型，详细配置请参见[注册中心
+ 1. 中断执行该分片项的线程；
+ 2. 在事件追踪中将该分片项记录为失败，失败原因为执行超时，并将本次作业执行的状态上报为 `TASK_ERROR`；
+ 3. 以 `JobExecutionTimeoutException`（位于 `org.apache.shardingsphere.elasticjob.kernel.infra.exception` 包）调用作业错误处理器，该异常包含分片项和超时时间，其堆栈为超时时刻执行该分片项的线程的堆栈，可据此定位作业卡在何处；
+-4. 不再等待该分片项，作业执行无需等待它即可结束，包括清除分片项的运行状态。
++4. 不再等待该分片项，作业执行即可结束。
++
++线程可能仍在运行，因此在它返回之前：
++
++- 本作业实例不会再次运行该分片项。该分片项的 `running` 节点（记录其正在哪个实例上运行）和失效转移记录会保留到线程返回为止；
++- 本实例上该作业的每次触发都会被错过，无论是否开启 `monitorExecution`；
++- 开启 `misfire` 时，线程返回后的第一次执行会在其正常运行之后，补跑一次被错过的执行。
+ 
+ 启用超时后，所有分片项（即使作业只有一个分片项）都将由作业线程池执行，而不是由调度线程执行。未启用超时时，只有一个分片项的作业仍由调度线程执行。
+ 启用超时后，如果通过 `shutdown` 方法关闭作业时本次执行尚未结束，未完成的分片项会被中断（仍在排队的分片项不再执行）并记录为失败，本次作业执行上报为 `TASK_ERROR`，作业错误处理器不会因此被调用。在分片项内调用 `shutdown` 时，执行它的线程在关闭完成后才被中断。
+@@ -233,17 +261,18 @@ ElasticJob 支持多种注册中心类型，详细配置请参见[注册中心
+ | 脚本作业 | 中断执行脚本的线程，脚本执行器会因此销毁脚本进程。脚本派生的子进程不会被销毁，可能继续运行；只要子进程还持有脚本的标准输出或标准错误，执行脚本的线程就会一直被占用到这些子进程结束，影响见下文。耗时的最后一条命令可以用 `exec` 启动，使被销毁的进程就是该命令本身。 |
+ | HTTP 作业 | HTTP 请求的阻塞读取无法被中断。分片项会被上报为超时，但其线程仍会等待响应，直到 `http.connect.timeout.milliseconds` 或 `http.read.timeout.milliseconds` 超时，因此应结合执行超时时间配置这两个属性。 |
+ 
+-不响应中断的作业：
++忽略中断的作业：
+ 
+ - 会在后台继续运行，并一直占用作业线程池中的一个线程，直到自行返回；
+-- 不再被跟踪，其分片项的运行状态会和其他失败的分片项一样被清除。下一次触发时该分片项会再次执行，如果上一次的执行仍未结束，两次执行将重叠，因此作业应保证幂等；
+-- 如果它占满了线程池中的线程（例如 `SINGLE_THREAD` 线程池的唯一线程），后续分片项将在线程池队列中排队，超时时间不计入排队时间，并且作业执行会等待它们。请使用线程数更多的线程池，并让作业响应中断。
++- 线程返回之前，本作业实例不会再次运行该分片项。其他实例可能在此期间通过失效转移接管该分片项，两次运行可能重叠，因此作业必须实现幂等；
++- 线程返回之前，本实例上该作业会一直标记为运行中，即使作业已不再将该分片项分配给本实例。在此期间，本实例上的手动触发和失效转移都会被错过；
++- 如果它占满了线程池中的线程（例如 `SINGLE_THREAD` 线程池的唯一线程），后续分片项会在线程池队列中排队。超时时间不计入排队时间，作业执行会等待它们。如果它占满线程池中的全部线程，并直到自行返回才释放，排队中的分片项在本实例上永远不会开始执行。请使用线程数更多的线程池，并让作业响应中断。
+ 
+ 与其他功能的关系：
+ 
+ - `jobErrorHandlerType`：超时与其他失败一样，由作业错误处理器处理，参见[内置错误处理策略列表](/cn/user-manual/configuration/built-in-strategy/error-handler)。对超时分片项的调用发生在本次执行的所有分片项的业务代码都已返回或超时之后；如果整整一个超时时间内没有新的分片项开始执行（例如线程都被不响应中断的分片项占用），则立即为已超时的分片项调用。与未配置超时时一样，错误处理器抛出的异常（例如 `THROW`）只有在作业只有一个分片项时才会抛给调用方。超时不限制错误处理器本身的执行时间，作业执行仍会等待它返回。
+ - `misfire`：超时使作业执行更早结束，因此错过的任务会更早开始执行。错过任务的重新执行同样受超时限制。
+-- `failover`：失效转移只接管已崩溃的作业服务器上的分片项。超时的分片项属于本次执行中失败的分片项，不会失效转移到其他作业服务器，而是在下一次触发时再次执行。
++- `failover`：失效转移只接管已崩溃的作业服务器上的分片项。超时的分片项属于本次执行中失败的分片项，不会失效转移到其他作业服务器。该分片项会在下一次触发时再次执行；如果作业忽略中断，则在其线程返回之后的第一次触发时再次执行。
+ - 注册中心：该属性仅在配置后才会写入作业配置。旧版本无法读取配置了执行超时的作业配置，因此需要先升级所有作业服务器和控制台，再配置该属性。
+ 
+ ## 作业监听器配置项
 diff --git a/docs/content/user-manual/configuration/_index.en.md b/docs/content/user-manual/configuration/_index.en.md
-index 6ca4ed19e..056661580 100644
+index 056661580..d67ad117d 100644
 --- a/docs/content/user-manual/configuration/_index.en.md
 +++ b/docs/content/user-manual/configuration/_index.en.md
-@@ -123,6 +123,12 @@ When `monitorExecution` is `false`, the job does not write the `running` node of
- Misfire on a single job instance does not depend on the `running` node.
- If a trigger is missed because the previous execution on the same instance is still running, the sharding items are still marked as misfired and, when `misfire` is enabled, executed again after the current execution.
+@@ -109,6 +109,26 @@ For example: `0=a,1=b,2=c`
+ With this parameter, user can pass parameters for the business method of job scheduling, which is used to implement the job with parameters.
+ For example: `Amount of data acquired each time`, `Primary key of the job instance read from the database`, etc.
  
 +**failover:**
 +
-+When a job instance goes away while one of its executions is still running, for example because it crashed, the other job instances take over the sharding items of that execution.
-+Failover is at-least-once: the sharding items can be executed once more on another job instance, and the two runs can overlap, so the job has to be idempotent.
-+Failover finds the sharding items to take over through their `running` nodes, so it needs `monitorExecution`, which is enabled by default. See [Failover](/en/features/failover/) for how the graceful shutdown of a job instance is handled.
++When an instance goes offline while it runs a sharding item, another instance takes that item over.
++Failover runs each sharding item at least once, so an item can run more than once. The job must be idempotent: running an item twice must have the same effect as running it once.
 +
- **maxTimeDiffSeconds:**
++- With `staticSharding` disabled, the job reshards when the instance leaves. The new sharding takes effect at the next execution.
++- With `staticSharding` enabled, failover takes the item over. This requires both `failover` and `monitorExecution`, see `staticSharding`. Failover does not wait for reconcile, which is explained below.
++
++Reconcile is a periodic check. It runs every `reconcileIntervalMinutes` minutes (`10` by default). It reshards the job if some sharding items still belong to offline instances. It does not reshard a job which is already sharded with `staticSharding` enabled.
++
++If an instance is shut down while some of its sharding items are queued and have not started, those items are handled as follows:
++
++- With `failover` and `monitorExecution` both enabled, the items still assigned to the instance keep their `running` nodes. The other instances take them over by failover.
++- Otherwise, their `running` nodes are removed, so the other instances do not keep skipping these items.
++- In both cases, these items do not run on the instance which is shut down.
++
++When an instance gets its registry center connection back, it creates its instance node again. The instance node is the record which says the instance is online. So the other instances see the instance leave and join again. With `staticSharding` disabled, the job reshards. The fencing token of the executions then increases. The fencing token is a number which grows each time a sharding item is assigned again.
++
++On Nacos, the latches of leader election, failover and guarantee are local to one JVM (one Java process). A latch lets only one job instance run a task at a time. But on Nacos, a latch does not stop instances in other JVMs. The fencing token is not affected. ElasticJob increases it with a compare-and-set. Such an update succeeds only if the registry center still holds the value that ElasticJob read. See the [Nacos](/en/user-manual/configuration/registry-center/nacos) page.
++
+ **monitorExecution:**
  
- If the time error exceeds the configured seconds, an exception will be thrown when the job starts.
+ When the execution time and interval of each job are very short, it is recommended not to monitor the running status of the job to improve efficiency.
+@@ -190,6 +210,8 @@ From then on, job instances going online or offline and the reconcile task no lo
+ so instances that start later get no sharding items, and the sharding items of an instance that goes offline are not given to other instances.
+ If that instance goes offline while running its sharding items, failover can run those items once more on another instance, which requires both `failover` and `monitorExecution`.
+ After that, the items are not executed until an instance with the same job instance ID, made of the IP address and the process ID, is online again, or until the job is resharded.
++A job with a single sharding item and the `SINGLE_SHARDING_BALANCE` sharding strategy moves the item to the next instance after each run, also with `staticSharding`.
++It is resharded if the instance whose turn it is has gone offline, so that the job keeps running.
+ A change of `shardingTotalCount` or `label` still triggers resharding.
+ 
+ **maxWaitMillis:**
+@@ -219,7 +241,13 @@ When a sharding item is still running after the timeout, ElasticJob:
+ 1. interrupts the thread executing the sharding item;
+ 2. records the sharding item as failed, with the timeout as the failure cause, in the event tracing, and reports the job execution with the `TASK_ERROR` status;
+ 3. calls the job error handler with a `JobExecutionTimeoutException` (in package `org.apache.shardingsphere.elasticjob.kernel.infra.exception`), which holds the sharding item and the timeout, and whose stack trace is the one of the thread executing the sharding item when the timeout elapsed, so that it shows where the job was stuck;
+-4. stops waiting for the sharding item, so the job execution finishes without waiting for it, which includes clearing the running status of the sharding items.
++4. stops waiting for the sharding item, so the job execution finishes without waiting for it.
++
++The thread may still be running, so until it returns:
++
++- this instance does not run the sharding item again. The item's `running` node (the record of which instance runs it) and its failover record are kept until the thread returns;
++- every trigger of the job on this instance is missed, whether or not `monitorExecution` is enabled;
++- when `misfire` is enabled, the first execution after the thread returns runs the missed execution once more, after its regular run.
+ 
+ When the timeout is enabled, all sharding items, even if the job has only one sharding item, are executed by the job executor thread pool instead of the scheduling thread. Without a timeout, a job with only one sharding item is still executed by the scheduling thread.
+ With the timeout enabled, if the job is shut down with the `shutdown` method while an execution is not finished, its unfinished sharding items are interrupted (the ones still queued are not executed) and recorded as failed, and the job execution is reported with the `TASK_ERROR` status. The job error handler is not called for them. A sharding item which calls `shutdown` itself is only interrupted once the job has been shut down.
+@@ -235,17 +263,18 @@ The result of a sharding item returning after its timeout is discarded: no execu
+ | Script job | Interrupts the thread running the script, which makes the script executor destroy the script process. Child processes started by the script are not destroyed and may keep running. As long as a child process holds the standard output or standard error of the script, the thread running the script stays occupied until that child process ends, with the consequences described below. Start a long-running last command with `exec`, so that it is the process destroyed. |
+ | HTTP job | The blocking read of the HTTP request cannot be interrupted. The sharding item is reported as timed out, but its thread keeps waiting for the response until `http.connect.timeout.milliseconds` or `http.read.timeout.milliseconds` elapses, so set them according to the execution timeout. |
+ 
+-A job that does not respond to the interruption:
++A job which ignores the interruption:
+ 
+-- keeps running in the background, and keeps occupying a thread of the job executor thread pool until it returns;
+-- is not tracked any more, the running status of its sharding item is cleared like for any other failed sharding item. The sharding item is executed again at the next trigger, which overlaps with the previous run if that one is still running, so the job should be idempotent;
+-- delays the following sharding items if it takes all the threads of the pool, such as the single thread of the `SINGLE_THREAD` thread pool. They wait in the queue of the pool, the timeout does not count their waiting time, and the job execution waits for them. Use a thread pool with more threads, and make the job respond to the interruption.
++- keeps running in the background, and keeps one thread of the job executor thread pool busy until it returns;
++- does not run the sharding item again on this instance until its thread returns. Another instance may take the item over by failover in the meantime. The two runs can then overlap, so the job must be idempotent;
++- keeps the job marked as running on this instance until its thread returns. This holds even if the job no longer assigns the sharding item to this instance. Until then, manual triggers and failover on this instance are missed;
++- delays the following sharding items if it takes all the threads of the pool, such as the single thread of the `SINGLE_THREAD` thread pool. They wait in the queue of the pool. The timeout does not count their waiting time, and the job execution waits for them. If it holds every thread of the pool until it returns, the queued sharding items never start on this instance. Use a thread pool with more threads, and make the job respond to the interruption.
+ 
+ Relationship with other features:
+ 
+ - `jobErrorHandlerType`: a timeout is handled by the job error handler like any other failure, see [Error Handler Strategy](/en/user-manual/configuration/built-in-strategy/error-handler). For the sharding items which timed out, it is called after the job code of all the sharding items of the execution has returned or timed out. If no further sharding item starts for a whole timeout, for example because sharding items which ignore the interruption keep all the threads, it is called for the ones which timed out right away. As without a timeout, an exception thrown by the error handler, such as by `THROW`, only reaches the caller if the job has a single sharding item. The timeout does not limit the error handler itself, the job execution still waits for it to return.
+ - `misfire`: a timeout ends the job execution sooner, so a misfired execution starts sooner. The timeout applies to a misfired execution too.
+-- `failover`: failover only takes over the sharding items of crashed job servers. A sharding item that timed out is a failed sharding item of the execution, it is not failed over to another job server, and is executed again at the next trigger.
++- `failover`: failover only takes over the sharding items of crashed job servers. A sharding item that timed out is a failed sharding item of the execution and is not failed over to another job server. It is executed again at the next trigger, or, if its thread ignores the interruption, at the first trigger after the thread has returned.
+ - Registry center: the attribute is stored in the job configuration only if it is set. Older versions fail to read the configuration of a job with the timeout, so upgrade all the job servers and the console before configuring it.
+ 
+ ## Job Listener Configuration
+diff --git a/docs/content/user-manual/configuration/built-in-strategy/sharding.cn.md b/docs/content/user-manual/configuration/built-in-strategy/sharding.cn.md
+index 2729671ee..b8705c53f 100644
+--- a/docs/content/user-manual/configuration/built-in-strategy/sharding.cn.md
++++ b/docs/content/user-manual/configuration/built-in-strategy/sharding.cn.md
+@@ -41,3 +41,5 @@ weight = 1
+ 类型：SINGLE_SHARDING_BALANCE
+ 
+ 该策略在执行平均分片前，根据作业名称哈希值和当前时间轮换作业实例顺序。对于单分片作业，连续的分片计算可能会选择不同的作业实例。
++
++只有一个分片项并使用该策略的作业，每次运行结束后，如果还有其他作业实例可用，还会轮到下一个作业实例，这会重新分配该分片项，使该分片项的[防护令牌](/cn/user-manual/usage/job-api/job-interface/)增加。
+diff --git a/docs/content/user-manual/configuration/built-in-strategy/sharding.en.md b/docs/content/user-manual/configuration/built-in-strategy/sharding.en.md
+index 9a4c73c99..fa6ada481 100644
+--- a/docs/content/user-manual/configuration/built-in-strategy/sharding.en.md
++++ b/docs/content/user-manual/configuration/built-in-strategy/sharding.en.md
+@@ -42,3 +42,5 @@ Sharding for round robin by name job.
+ Type: SINGLE_SHARDING_BALANCE
+ 
+ Before applying average allocation, this strategy rotates the job-instance order using the job-name hash and current time. For a single-shard job, the selected instance can therefore change across sharding calculations.
++
++A job with a single sharding item and this strategy also moves on to the next job instance each time a run completes, if another job instance is available. This assigns the sharding item again, which increases the [fencing token](/en/user-manual/usage/job-api/job-interface/#fencing-token) of the sharding item.
+diff --git a/docs/content/user-manual/configuration/registry-center/etcd.cn.md b/docs/content/user-manual/configuration/registry-center/etcd.cn.md
+index e17891b1c..96c79121e 100644
+--- a/docs/content/user-manual/configuration/registry-center/etcd.cn.md
++++ b/docs/content/user-manual/configuration/registry-center/etcd.cn.md
+@@ -66,8 +66,9 @@ HTTP/2 的 authority 头，用于某些特殊的网络环境配置。
+ - `close()` 会撤销会话租约，临时节点会立即消失，而不是等到会话超时。
+ - 如果进程崩溃，etcd 会在会话超时时间之后删除该会话的临时节点。
+ - 如果注册中心与 etcd 的连接中断超过会话超时时间，会话租约会过期，etcd 会删除该会话的临时节点。
+-  注册中心会先通知连接状态监听器 `UNAVAILABLE`，然后重新申请会话租约（直到 etcd 可连接为止），再通知 `RECONNECTED`。
+-  ElasticJob 在 `UNAVAILABLE` 时暂停该实例的作业，在 `RECONNECTED` 时重新注册实例并恢复作业。
++  当 etcd 已不认识该租约时，注册中心会通知连接状态监听器 `LOST`；租约超过其 TTL 的四分之三没有续约成功时（只要续约响应的延迟不超过 TTL 的四分之一减去检查间隔（最长 1 秒），就早于租约过期），就会提前通知 `LOST`。
++  租约重新续约成功后，或租约已丢失、重新申请到会话租约后（直到 etcd 可连接为止），再通知 `RECONNECTED`。
++  ElasticJob 在 `LOST` 时暂停该实例的作业并中断正在运行的分片项，在 `RECONNECTED` 时重新注册实例并恢复作业。
+ - 主节点选举、失效转移和分布式单次执行监听器所使用的 Leader 锁，由独立的、TTL 相同的租约持有。
+   该租约在持有锁期间持续续约，因此任务执行时间超过会话超时时间时，锁也不会被释放。
+ 
+diff --git a/docs/content/user-manual/configuration/registry-center/etcd.en.md b/docs/content/user-manual/configuration/registry-center/etcd.en.md
+index c523642e1..0f6bb18e6 100644
+--- a/docs/content/user-manual/configuration/registry-center/etcd.en.md
++++ b/docs/content/user-manual/configuration/registry-center/etcd.en.md
+@@ -67,8 +67,9 @@ HTTP/2 authority header, used for some special network environment configuration
+ - `close()` revokes the session lease, so the ephemeral nodes disappear immediately instead of after the session timeout.
+ - If the process dies, etcd removes the ephemeral nodes of the session after the session timeout.
+ - If the registry center cannot reach etcd for longer than the session timeout, the session lease expires and etcd removes the ephemeral nodes of the session.
+-  The registry center notifies its connection state listeners of `UNAVAILABLE`, then grants a new session lease, retrying until etcd is reachable, and notifies `RECONNECTED`.
+-  ElasticJob pauses the jobs of the instance on `UNAVAILABLE`, and registers the instance again and resumes the jobs on `RECONNECTED`.
++  The registry center notifies its connection state listeners of `LOST` when etcd no longer knows the lease, and already once the lease has not been kept alive for three quarters of its TTL, which is before it can expire unless the responses of the renewals are delayed by more than a quarter of the TTL minus the interval of this check, which is at most a second.
++  It notifies `RECONNECTED` once the lease is kept alive again, or, if the lease is lost, once it has granted a new session lease, retrying until etcd is reachable.
++  ElasticJob pauses the jobs of the instance and interrupts their running sharding items on `LOST`, and registers the instance again and resumes the jobs on `RECONNECTED`.
+ - A leader latch, which is used by the leader election, the failover and the distributed-once job listeners, is held by a lease of its own with the same TTL.
+   The lease is renewed while the latch is held, so the latch is not released while a task takes longer than the session timeout.
+ 
+diff --git a/docs/content/user-manual/configuration/registry-center/nacos.cn.md b/docs/content/user-manual/configuration/registry-center/nacos.cn.md
+index cbe954098..b13cd630a 100644
+--- a/docs/content/user-manual/configuration/registry-center/nacos.cn.md
++++ b/docs/content/user-manual/configuration/registry-center/nacos.cn.md
+@@ -63,6 +63,7 @@ Nacos 认证信息，也可以作为 `RegistryCenterFactory` 的 `digest` 参数
+ 
+ - Nacos 没有临时配置，每个注册中心实例在服务 `elasticjob-session` 注册一个临时实例作为会话，临时节点归属写入它的会话，实例关闭时删除。
+   会话消失超过 `sessionTimeoutMilliseconds` 后，同一作业的其他实例删除它的临时节点；作业的实例全部下线时，由下一个启动的实例删除。
++  实例的客户端连续判定服务端不可达（或状态查询一直没有应答）达到该时间的四分之三时，实例把自己的会话视为已丢失。只要客户端发现服务端不可达的时间，比服务端判定客户端断开晚不超过该时间的四分之一减去实例自身的检查延迟，就早于其他实例删除它的临时节点。实例每隔 1 秒检查一次，每次检查最长等状态查询 1 秒，断连时正在访问注册中心的检查还要等请求超时，所以这个延迟可达数秒。
+   因此 Nacos 需要开启服务发现功能，账号需要有注册实例的权限。
+ - 选主为 JVM 本地锁，多节点部署下仅保证每个 JVM 内同一时间只有一个线程执行回调。
+ 
+diff --git a/docs/content/user-manual/configuration/registry-center/nacos.en.md b/docs/content/user-manual/configuration/registry-center/nacos.en.md
+index 82181b817..304dec1a7 100644
+--- a/docs/content/user-manual/configuration/registry-center/nacos.en.md
++++ b/docs/content/user-manual/configuration/registry-center/nacos.en.md
+@@ -64,6 +64,7 @@ Nacos authentication information. They can also be passed as the `digest` argume
+ - Nacos has no ephemeral configs, so each registry center registers an ephemeral instance of the service `elasticjob-session` as its session.
+   An ephemeral node belongs to the session which wrote it, and is removed when the registry center is closed.
+   Once a session has been missing for `sessionTimeoutMilliseconds`, the other instances of a job remove its ephemeral nodes, or the next one which starts when none is left.
++  An instance whose client has found the server unreachable, or has got no answer to its status query, for three quarters of that time treats its own session as lost. This is before the others remove its ephemeral nodes unless the client finds the server unreachable more than a quarter of that time, less the delay of its own checks, after the server has lost the client. The instance checks once a second and waits up to a second for the status in a check, and a check which is calling the registry center when the connection is lost also waits for that request to time out, so this delay can be several seconds.
+   The naming service of Nacos must therefore be enabled, with permission for the account to register instances.
+ - Leader election is JVM-local. In a multi-node deployment only one thread per JVM is guaranteed to execute the callback.
+ 
+diff --git a/docs/content/user-manual/configuration/registry-center/zookeeper.cn.md b/docs/content/user-manual/configuration/registry-center/zookeeper.cn.md
+index 0d8aaac02..1f8a09f2b 100644
+--- a/docs/content/user-manual/configuration/registry-center/zookeeper.cn.md
++++ b/docs/content/user-manual/configuration/registry-center/zookeeper.cn.md
+@@ -54,6 +54,13 @@ ZooKeeper 的权限认证信息，格式为 `username:password`。如果 ZooKeep
+ 
+ > 参考: [Issue #2072](https://github.com/apache/shardingsphere-elasticjob/issues/2072) - Build CuratorFrameworkFactory supports an option to skip Ensemble tracking
+ 
++### 会话
++
++- 与 ZooKeeper 的连接中断期间，ElasticJob 暂停该实例的作业，正在运行的分片项继续运行。
++- 连接中断达到会话超时时间的四分之一时（只要服务端响应的延迟不超过会话超时时间的十二分之一，就早于服务端让会话过期），或 ZooKeeper 报告会话已过期时，会话视为已丢失。
++  此时注册中心通知连接状态监听器 `LOST`，ElasticJob 中断正在运行的分片项。
++- 连接恢复后，注册中心通知 `RECONNECTED`，ElasticJob 重新注册实例并恢复作业。
++
+ ## 使用示例
+ 
+ ### Java API
+diff --git a/docs/content/user-manual/configuration/registry-center/zookeeper.en.md b/docs/content/user-manual/configuration/registry-center/zookeeper.en.md
+index 33876a5e8..546d998ef 100644
+--- a/docs/content/user-manual/configuration/registry-center/zookeeper.en.md
++++ b/docs/content/user-manual/configuration/registry-center/zookeeper.en.md
+@@ -54,6 +54,13 @@ Setting this configuration to `false` allows Curator to always connect to ZooKee
+ 
+ > Reference: [Issue #2072](https://github.com/apache/shardingsphere-elasticjob/issues/2072) - Build CuratorFrameworkFactory supports an option to skip Ensemble tracking
+ 
++### Session
++
++- While the connection to ZooKeeper is interrupted, ElasticJob pauses the jobs of the instance, and their running sharding items keep running.
++- The session counts as lost once the connection has been interrupted for a quarter of the session timeout, which is before the server can expire it unless its responses arrive more than a twelfth of the session timeout late, or when ZooKeeper reports that it has expired.
++  The registry center then notifies its connection state listeners of `LOST`, and ElasticJob interrupts the running sharding items.
++- Once the connection is re-established, the registry center notifies `RECONNECTED`, and ElasticJob registers the instance again and resumes the jobs.
++
+ ## Usage Examples
+ 
+ ### Java API
+diff --git a/docs/content/user-manual/usage/job-api/job-interface.cn.md b/docs/content/user-manual/usage/job-api/job-interface.cn.md
+index bc6641d92..9328eccbc 100644
+--- a/docs/content/user-manual/usage/job-api/job-interface.cn.md
++++ b/docs/content/user-manual/usage/job-api/job-interface.cn.md
+@@ -99,7 +99,7 @@ echo sharding execution context is $*
+ 作业运行时将输出：
+ 
+ ```
+-sharding execution context is {"jobName":"scriptElasticDemoJob","shardingTotalCount":10,"jobParameter":"","shardingItem":0,"shardingParameter":"A"}
++sharding execution context is {"jobName":"scriptElasticDemoJob","shardingTotalCount":10,"jobParameter":"","shardingItem":0,"shardingParameter":"A","fencingToken":1}
+ ```
+ 
+ ## HTTP作业（3.0.0-beta 提供）
+@@ -135,13 +135,14 @@ public class HttpJobController {
+ 
+ execute接口将输出：
+ ```
+-execute from source : ejob, shardingContext : {"jobName":"scriptElasticDemoJob","shardingTotalCount":3,"jobParameter":"","shardingItem":0,"shardingParameter":"Beijing"}
++execute from source : ejob, shardingContext : {"jobName":"scriptElasticDemoJob","shardingTotalCount":3,"jobParameter":"","shardingItem":0,"shardingParameter":"Beijing","fencingToken":1}
+ ```
+ 
+ ## 执行超时
+ 
+ 配置了属性 `executionTimeoutMillis` 后，分片项超过超时时间仍在执行时，执行该分片项的线程会被中断。
+ Java 无法强制停止线程，因此作业需要响应中断，否则作业会继续运行并占用其线程。
++忽略中断的作业会继续运行。在线程返回之前，本实例上该作业的每次触发都会被错过，因此该作业在此之前不会再在本实例上运行。
+ 详情请参见[配置手册](/cn/user-manual/configuration)。
+ 
+ `Thread.sleep()`、`Object.wait()`、`BlockingQueue.take()` 等阻塞操作会在线程被中断时抛出 `InterruptedException`，应让它向上抛出作业。
+@@ -169,3 +170,28 @@ public class MyElasticJob implements SimpleJob {
+ 因此，`execute` 可能在上游作业开始很久之后才被调用。一次调用也可能覆盖作业等待期间上游完成的多个轮次。
+ 
+ 分片项运行失败时，这一轮不算已用过。下一次触发时，同一轮会再次运行。因此 `execute` 必须能针对同一批数据安全地再次运行。
++
++## 防护令牌（Fencing Token）
++
++`ShardingContext#getFencingToken()` 返回分片项的防护令牌。防护令牌是一个数字，分片项每次被重新分配给作业实例时都会增加。重新分片会重新分配作业的全部分片项，包括仍留在同一个作业实例上的分片项，但某个实例正在对它做失效转移的分片项除外：它保留原令牌，让失效转移继续进行；失效转移会把发生失效转移的分片项分配给接管它的作业实例；只有一个分片项且使用 `SINGLE_SHARDING_BALANCE` 分片策略的作业，则在一次运行结束后该分片项轮到下一个作业实例时被重新分配。分片时分配给某个作业实例的分片项，如果当前由别的作业实例持有，且没有实例正在对它做失效转移或运行它，该实例会在下一次触发时把它拿回来，这会重新分配该分片项；只有开启 `monitorExecution` 时才能知道是否有实例在运行它。例如静态分片的作业在失效转移完成、离开过的实例重新上线之后会这样。只有一个分片项且使用 `SINGLE_SHARDING_BALANCE` 分片策略的作业，只在轮转没有指向任何能运行该分片项的服务器时才这样做，例如记录下一个实例的实例离开之后。执行携带其分片项最近一次分配的令牌：运行在获得分片项时读取令牌，因错过而重新执行的执行则在开始时再次读取。分片项被重新分配之后读取到的令牌，大于重新分配之前读取到的令牌；同一次分配下的执行携带相同的令牌。不同分片项的令牌之间不可比较，因为一次分配可能只涉及部分分片项，例如失效转移。还没有被带防护令牌的 ElasticJob 版本分配过的分片项，其令牌为 `0`。脚本作业在最后一个参数的 JSON 中通过 `fencingToken` 字段获取该令牌，HTTP 作业则在 `shardingContext` 请求头的 JSON 中携带同名字段。
++
++只有当作业的全部实例都运行带防护令牌的版本后，令牌才能保护分片项。旧版本的实例既不传递也不检查令牌，它做出的分配（例如滚动升级期间旧版本主节点的重分片）也不会增加令牌。此时 ElasticJob 在旧版本分配到的实例上运行分片项。
++
++ElasticJob 把令牌和作业的其他数据一起保存在注册中心。这些数据被删除后（例如调用作业启动器的 `remove()` 或 `removeJobConfiguration`），同名的新作业会从 `1` 重新计数。这时需要让下游系统丢弃它为该作业保存的令牌，否则新作业的写入会被拒绝。
++
++ElasticJob 会在启动执行前检查令牌，但无法停止已经在运行的执行。这样的执行可能在其他实例接管分片项之后仍然写入下游系统。
++
++实例与注册中心的连接中断期间，ElasticJob 会暂停该作业。使用 etcd 时，ElasticJob 在按下文所述认定会话已丢失时才暂停该作业。该实例上正在运行的分片项继续运行。尚未开始的分片项等待连接恢复，恢复后仅当分片项仍分配给本实例时才运行；如果在等待期间关闭作业，这些分片项不会运行。
++
++如果连接中断得太久、会话可能过期，ElasticJob 会把会话视为已丢失：使用 ZooKeeper 时是在中断达到会话超时时间的四分之一时（只要服务端响应的延迟不超过会话超时时间的十二分之一，就早于服务端让会话过期），使用 Nacos 时是在达到四分之三时，使用 etcd 时是在会话租约超过该时间的四分之三没有续约成功时。此后其他实例可能接管这些分片项，因此 ElasticJob 会中断正在运行的分片项，并且不再启动等待中的分片项。进程被暂停（例如长时间 GC）的实例，要等恢复运行后才知道会话已丢失。忽略中断的作业会继续运行，见[执行超时](#执行超时)。
++
++因此，下游系统必须自行检查，ElasticJob 无法代为完成。
++
++- 为每个分片项（而不是整个作业）记录已接受的最大令牌；
++- 拒绝令牌小于该值的写入。接受令牌相等的写入，因为同一次分配下的执行携带相同的令牌。
++
++例如，下游系统中的表为每个分片项保存已接受的最大令牌：
++
++1. 分片项 2 的写入携带令牌 `7`，表接受该写入，并保存 `7`。
++2. 分片项 2 的一次慢执行在该分片项被接管之前启动，它携带令牌 `6` 写入。表拒绝该写入，因为 `6` 小于 `7`。
++3. 步骤 1 所属分配下的另一次执行为分片项 2 写入，携带令牌 `7`。表接受该写入，因为 `7` 等于 `7`。
+diff --git a/docs/content/user-manual/usage/job-api/job-interface.en.md b/docs/content/user-manual/usage/job-api/job-interface.en.md
+index 8995a4715..72719c222 100644
+--- a/docs/content/user-manual/usage/job-api/job-interface.en.md
++++ b/docs/content/user-manual/usage/job-api/job-interface.en.md
+@@ -99,7 +99,7 @@ echo sharding execution context is $*
+ When the job runs, it will output:
+ 
+ ```
+-sharding execution context is {"jobName":"scriptElasticDemoJob","shardingTotalCount":10,"jobParameter":"","shardingItem":0,"shardingParameter":"A"}
++sharding execution context is {"jobName":"scriptElasticDemoJob","shardingTotalCount":10,"jobParameter":"","shardingItem":0,"shardingParameter":"A","fencingToken":1}
+ ```
+ 
+ ## HTTP job (Since 3.0.0-beta)
+@@ -135,13 +135,14 @@ public class HttpJobController {
+ 
+ When the job runs, it will output:
+ ```
+-execute from source : ejob, shardingContext : {"jobName":"scriptElasticDemoJob","shardingTotalCount":3,"jobParameter":"","shardingItem":0,"shardingParameter":"Beijing"}
++execute from source : ejob, shardingContext : {"jobName":"scriptElasticDemoJob","shardingTotalCount":3,"jobParameter":"","shardingItem":0,"shardingParameter":"Beijing","fencingToken":1}
+ ```
+ 
+ ## Execution Timeout
+ 
+ If the property `executionTimeoutMillis` is configured, the thread executing a sharding item is interrupted when the sharding item is still running after the timeout.
+ Java cannot stop a thread forcibly, so the job has to respond to the interruption, otherwise it keeps running and occupying its thread.
++Until its thread returns, every trigger of the job on this instance is missed. So a job which ignores the interruption does not run again on this instance until then.
+ For details, see [Configuration](/en/user-manual/configuration).
+ 
+ Blocking operations such as `Thread.sleep()`, `Object.wait()` and `BlockingQueue.take()` throw `InterruptedException` when the thread is interrupted. Let it propagate out of the job.
+@@ -169,3 +170,28 @@ A job with `dependsOn` does not run on a schedule. It runs for the rounds of its
+ So `execute` can be called long after the upstream jobs started. One call can also cover several rounds that the upstream jobs completed while your job waited.
+ 
+ If a sharding item fails, its round is not used up. The same round runs again at the next trigger. So `execute` must be safe to run again for the same data.
++
++## Fencing Token
++
++`ShardingContext#getFencingToken()` returns the fencing token of a sharding item. The token is a number which grows each time the sharding item is assigned to a job instance again. Resharding assigns all the sharding items of the job again, also the ones which stay on the same job instance. It leaves out a sharding item which an instance is failing over, so that the failover goes on with its token. Failover assigns the sharding item which fails over to the job instance which takes it over. For a job with a single sharding item and the `SINGLE_SHARDING_BALANCE` sharding strategy, the item is assigned again when it moves on to the next job instance after a run. A job instance also takes back a sharding item which the sharding has assigned to it at its next fire, if another job instance holds the item and none is failing it over or running it, which assigns the item again. Whether one is running it is only known with `monitorExecution`. This happens, for example, once a failover has completed on a job with static sharding and the instance which was away is back. A job with a single sharding item and the `SINGLE_SHARDING_BALANCE` sharding strategy does so only when its rotation names no server which can run the item, for example after the instance which recorded the next one has left. An execution carries the token of the latest assignment of its sharding item. A run reads the token when it gets its sharding items, and a misfired execution reads it again when it starts. A token read after the sharding item was assigned again is larger than one read before that, and executions under the same assignment carry the same token. The tokens of different sharding items are not comparable, as an assignment may concern some of the sharding items only, as a failover does. The token is 0 for a sharding item which no version of ElasticJob with fencing tokens has assigned yet. A script job gets the token as the field `fencingToken` of the JSON in its last argument, and an HTTP job sends the same field in the JSON of its `shardingContext` header.
++
++The tokens protect a sharding item only once all the instances of the job run a version which has them. An instance of an older version neither passes nor checks tokens, and an assignment which it makes, such as the resharding of an older leader during a rolling upgrade, does not increase the token. ElasticJob then runs the sharding item on the instance which the older version has assigned it to.
++
++ElasticJob keeps the tokens with the data of the job in the registry center. After that data is removed, for example by `remove()` of a job bootstrap or by `removeJobConfiguration`, the tokens of a job which is set up with the same name start from 1 again. Make the downstream system forget the tokens which it has kept for the job then, or it rejects the writes of the new job.
++
++ElasticJob checks the token before it starts an execution. It cannot stop an execution which is already running. Such an execution can still write after another instance has taken over its sharding item.
++
++While an instance has lost its connection to the registry center, ElasticJob pauses the job. With etcd, ElasticJob pauses the job only once it treats the session as lost, as described below. The sharding items which are running on that instance keep running. The ones which have not started wait for the connection, and then run only if they are still assigned to the instance. They are not run if the job is shut down while they wait.
++
++If the connection stays interrupted for so long that the session may expire, ElasticJob treats the session as lost: with ZooKeeper after a quarter of the session timeout, which is before the server can expire the session unless its responses arrive more than a twelfth of the session timeout late, with Nacos after three quarters of it, and with etcd once the session lease has not been renewed for three quarters of it. Another instance may take the sharding items over then, so ElasticJob interrupts the running ones and does not start the waiting ones. An instance which is paused, for example by a long garbage collection, learns of the loss only once it runs again. A job which ignores the interruption keeps running, see [Execution Timeout](#execution-timeout).
++
++So the downstream system must do the check itself. ElasticJob cannot do it for you.
++
++- Keep the largest token the downstream system has accepted for each sharding item, not for the job.
++- Reject any write whose token is smaller than that. Accept a write whose token is equal, because executions under the same assignment carry the same token.
++
++For example, a table keeps the largest token it has accepted for each sharding item:
++
++1. A write for item 2 carries token 7. The table accepts it and keeps 7.
++2. A slow execution of item 2 started before the item was taken over. It writes with token 6. The table rejects it, because 6 is smaller than 7.
++3. Another execution of the assignment of step 1 writes for item 2 with token 7. The table accepts it, because 7 is equal to 7.

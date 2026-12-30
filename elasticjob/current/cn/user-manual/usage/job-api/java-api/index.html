@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
     <meta name="generator" content="Hugo 0.83.1" />
     <meta name="description" content="">
-    <meta name="buildDate" content="2026-12-29 08:21:06">
+    <meta name="buildDate" content="2026-12-30 08:24:28">
 
 
     <link rel="shortcut icon" href="https://shardingsphere.apache.org/elasticjob/images/favicon.png" type="image/x-icon" />
@@ -13,19 +13,19 @@
     <title>使用 Java API :: ElasticJob</title>
     
     
-    <link href="https://shardingsphere.apache.org/elasticjob/current/css/nucleus.css?1798503666" rel="stylesheet">
-    <link href="https://shardingsphere.apache.org/elasticjob/current/css/font-awesome.min.css?1798503666" rel="stylesheet">
-    <link href="https://shardingsphere.apache.org/elasticjob/current/css/hybrid.css?1798503666" rel="stylesheet">
-    <link href="https://shardingsphere.apache.org/elasticjob/current/css/featherlight.min.css?1798503666" rel="stylesheet">
-    <link href="https://shardingsphere.apache.org/elasticjob/current/css/perfect-scrollbar.min.css?1798503666" rel="stylesheet">
-    <link href="https://shardingsphere.apache.org/elasticjob/current/css/auto-complete.css?1798503666" rel="stylesheet">
-    <link href="https://shardingsphere.apache.org/elasticjob/current/css/theme.css?1798503666" rel="stylesheet">
-    <link href="https://shardingsphere.apache.org/elasticjob/current/css/hugo-theme.css?1798503666" rel="stylesheet">
+    <link href="https://shardingsphere.apache.org/elasticjob/current/css/nucleus.css?1798590268" rel="stylesheet">
+    <link href="https://shardingsphere.apache.org/elasticjob/current/css/font-awesome.min.css?1798590268" rel="stylesheet">
+    <link href="https://shardingsphere.apache.org/elasticjob/current/css/hybrid.css?1798590268" rel="stylesheet">
+    <link href="https://shardingsphere.apache.org/elasticjob/current/css/featherlight.min.css?1798590268" rel="stylesheet">
+    <link href="https://shardingsphere.apache.org/elasticjob/current/css/perfect-scrollbar.min.css?1798590268" rel="stylesheet">
+    <link href="https://shardingsphere.apache.org/elasticjob/current/css/auto-complete.css?1798590268" rel="stylesheet">
+    <link href="https://shardingsphere.apache.org/elasticjob/current/css/theme.css?1798590268" rel="stylesheet">
+    <link href="https://shardingsphere.apache.org/elasticjob/current/css/hugo-theme.css?1798590268" rel="stylesheet">
     
-      <link href="https://shardingsphere.apache.org/elasticjob/current/css/theme-white.css?1798503666" rel="stylesheet">
+      <link href="https://shardingsphere.apache.org/elasticjob/current/css/theme-white.css?1798590268" rel="stylesheet">
     
 
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/jquery-2.x.min.js?1798503666"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/jquery-2.x.min.js?1798590268"></script>
     
     <script>
       var _hmt = _hmt || [];
@@ -234,14 +234,14 @@
     <span data-search-clear=""><i class="fa fa-close"></i></span>
 </div>
 
-<script type="text/javascript" src="https://shardingsphere.apache.org/elasticjob/current/js/lunr.min.js?1798503666"></script>
-<script type="text/javascript" src="https://shardingsphere.apache.org/elasticjob/current/js/auto-complete.js?1798503666"></script>
+<script type="text/javascript" src="https://shardingsphere.apache.org/elasticjob/current/js/lunr.min.js?1798590268"></script>
+<script type="text/javascript" src="https://shardingsphere.apache.org/elasticjob/current/js/auto-complete.js?1798590268"></script>
 <script type="text/javascript">
     
         var baseurl = "\/cn";
     
 </script>
-<script type="text/javascript" src="https://shardingsphere.apache.org/elasticjob/current/js/search.js?1798503666"></script>
+<script type="text/javascript" src="https://shardingsphere.apache.org/elasticjob/current/js/search.js?1798590268"></script>
 
     
   </div>
@@ -2010,6 +2010,18 @@
 <p>ElasticJob 调度器分为定时调度和一次性调度两种类型。
 每种调度器启动时均需要注册中心配置、作业对象（或作业类型）以及作业配置这 3 个参数。</p>
 <p>不要在删除作业的同时启动同名的作业，ElasticJob 不支持这种操作。</p>
+<p>为同一个 JVM 中另一个调度器已在使用的作业名创建调度器（<code>ScheduleJobBootstrap</code> 或 <code>OneOffJobBootstrap</code>）时，新调度器会取代原来的调度器。
+新调度器运行该作业。被取代的调度器随即关闭，它的 <code>schedule()</code> 不做任何事，它的 <code>shutdown()</code> 也不会影响新调度器。
+取代不会停止被取代的调度器正在进行的执行，关闭新调度器时才会停止它。</p>
+<p>例外是新调度器的注册中心与被取代的调度器的注册中心数据相互独立，例如另一个命名空间或另一个集群。
+此时被取代的调度器会从它的注册中心中移除，以便那里的其他实例接手：</p>
+<ul>
+<li>正在进行的执行会被中断，其中尚未开始的分片项会被丢弃。</li>
+<li>忽略中断的作业会继续运行，可能与接手该分片项的实例同时执行。</li>
+<li>如果没有其他实例使用该注册中心，本轮剩余的部分不会被任何实例执行。</li>
+</ul>
+<p>移除在后台进行。旧注册中心无法访问期间，执行会继续，待它可以访问后才被中断。
+被应用关闭的注册中心对象无法再被访问，所以在被取代的调度器从中移除之前，请保持旧对象打开。</p>
 <h3 id="定时调度">定时调度</h3>
 <div class="highlight"><pre style="color:#f8f8f2;background-color:#272822;-moz-tab-size:4;-o-tab-size:4;tab-size:4"><code class="language-java" data-lang="java"><span style="color:#66d9ef">public</span> <span style="color:#66d9ef">class</span> <span style="color:#a6e22e">JobDemo</span> <span style="color:#f92672">{</span>
     
@@ -3472,17 +3484,17 @@ ElasticJob 还会为每个作业注册一个 JVM 关闭钩子，在 JVM 退出�
     <div style="left: -1000px; overflow: scroll; position: absolute; top: -1000px; border: none; box-sizing: content-box; height: 200px; margin: 0px; padding: 0px; width: 200px;">
       <div style="border: none; box-sizing: content-box; height: 200px; margin: 0px; padding: 0px; width: 200px;"></div>
     </div>
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/clipboard.min.js?1798503666"></script>
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/perfect-scrollbar.min.js?1798503666"></script>
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/perfect-scrollbar.jquery.min.js?1798503666"></script>
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/jquery.sticky.js?1798503666"></script>
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/featherlight.min.js?1798503666"></script>
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/html5shiv-printshiv.min.js?1798503666"></script>
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/highlight.pack.js?1798503666"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/clipboard.min.js?1798590269"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/perfect-scrollbar.min.js?1798590269"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/perfect-scrollbar.jquery.min.js?1798590269"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/jquery.sticky.js?1798590269"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/featherlight.min.js?1798590269"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/html5shiv-printshiv.min.js?1798590269"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/highlight.pack.js?1798590269"></script>
     <script>hljs.initHighlightingOnLoad();</script>
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/modernizr.custom.71422.js?1798503666"></script>
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/learn.js?1798503666"></script>
-    <script src="https://shardingsphere.apache.org/elasticjob/current/js/hugo-learn.js?1798503666"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/modernizr.custom.71422.js?1798590269"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/learn.js?1798590269"></script>
+    <script src="https://shardingsphere.apache.org/elasticjob/current/js/hugo-learn.js?1798590269"></script>
 
     
 

@@ -1,58 +1,40 @@
-commit 9589fb0d2186ddc117e8dc4a9550e10c6945bdcf
-Author: Hengqian Ling <linghengqian@outlook.com>
-Date:   Tue Dec 29 13:45:11 2026 +0800
+commit 8ea359ee138c4de9dd67e979294e7be2181f6fec
+Author: Sarthak Parulekar <148764141+sarthakdev143@users.noreply.github.com>
+Date:   Wed Dec 30 22:27:37 2026 +0530
 
-    Fix #2639: Shutting down a job scheduler also shuts down a new scheduler of the same job (#2654)
-    
-    Fixes #2639.
+    Support multiple cc and bcc recipients in email error handler (#2906)
 
-diff --git a/docs/content/user-manual/usage/job-api/java-api.cn.md b/docs/content/user-manual/usage/job-api/java-api.cn.md
-index 2acdcf082..f5b38bc9c 100644
---- a/docs/content/user-manual/usage/job-api/java-api.cn.md
-+++ b/docs/content/user-manual/usage/job-api/java-api.cn.md
-@@ -68,6 +68,20 @@ ElasticJob 调度器分为定时调度和一次性调度两种类型。
- 
- 不要在删除作业的同时启动同名的作业，ElasticJob 不支持这种操作。
- 
-+为同一个 JVM 中另一个调度器已在使用的作业名创建调度器（`ScheduleJobBootstrap` 或 `OneOffJobBootstrap`）时，新调度器会取代原来的调度器。
-+新调度器运行该作业。被取代的调度器随即关闭，它的 `schedule()` 不做任何事，它的 `shutdown()` 也不会影响新调度器。
-+取代不会停止被取代的调度器正在进行的执行，关闭新调度器时才会停止它。
-+
-+例外是新调度器的注册中心与被取代的调度器的注册中心数据相互独立，例如另一个命名空间或另一个集群。
-+此时被取代的调度器会从它的注册中心中移除，以便那里的其他实例接手：
-+
-+- 正在进行的执行会被中断，其中尚未开始的分片项会被丢弃。
-+- 忽略中断的作业会继续运行，可能与接手该分片项的实例同时执行。
-+- 如果没有其他实例使用该注册中心，本轮剩余的部分不会被任何实例执行。
-+
-+移除在后台进行。旧注册中心无法访问期间，执行会继续，待它可以访问后才被中断。
-+被应用关闭的注册中心对象无法再被访问，所以在被取代的调度器从中移除之前，请保持旧对象打开。
-+
- ### 定时调度
- 
- ```java
-diff --git a/docs/content/user-manual/usage/job-api/java-api.en.md b/docs/content/user-manual/usage/job-api/java-api.en.md
-index 4f5ac229f..203e765ea 100644
---- a/docs/content/user-manual/usage/job-api/java-api.en.md
-+++ b/docs/content/user-manual/usage/job-api/java-api.en.md
-@@ -68,6 +68,20 @@ Each scheduler needs three parameters: registry configuration, job object (or jo
- 
- Do not remove and set up a job with the same name at the same time. ElasticJob does not support this.
- 
-+Creating a scheduler (`ScheduleJobBootstrap` or `OneOffJobBootstrap`) for a job name which another scheduler of the same JVM uses replaces that scheduler.
-+The new scheduler runs the job. The replaced one is shut down, so its `schedule()` does nothing, and its `shutdown()` leaves the new scheduler running.
-+An execution which the replaced scheduler has in progress is not stopped by the replacement. Shutting down the new scheduler stops it.
-+
-+The exception is a new scheduler whose registry center keeps its data apart from the one of the replaced scheduler, such as another namespace or another ensemble.
-+Then the replaced scheduler is removed from its registry center, so that the instances there can take over:
-+
-+- The execution in progress is interrupted, and the sharding items of it which have not started yet are dropped.
-+- A job which ignores the interruption goes on, and may run at the same time as the instance which takes the sharding item over.
-+- If no other instance uses that registry center, the rest of the execution is not run by anyone.
-+
-+The removal happens in the background. While the old registry center cannot be reached, the execution goes on, and it is interrupted once the registry center can be reached again.
-+A registry center object which the application has closed cannot be reached any more, so keep the old one open until the replaced scheduler has been removed from it.
-+
- ### Timed scheduling
- 
- ```java
+diff --git a/docs/content/user-manual/configuration/built-in-strategy/error-handler.cn.md b/docs/content/user-manual/configuration/built-in-strategy/error-handler.cn.md
+index 8e9fdcfb0..bac3c2a7d 100644
+--- a/docs/content/user-manual/configuration/built-in-strategy/error-handler.cn.md
++++ b/docs/content/user-manual/configuration/built-in-strategy/error-handler.cn.md
+@@ -56,9 +56,9 @@ Maven 坐标：
+ | email.useSsl                     | 是否启用 SSL 加密传输                    | 否       | true                     |
+ | email.subject                    | 邮件主题                                 | 否       | ElasticJob error message |
+ | email.from                       | 发送方邮箱地址                           | 是       | -                        |
+-| email.to                         | 接收方邮箱地址                           | 是       | -                        |
+-| email.cc                         | 抄送邮箱地址                             | 否       | null                     |
+-| email.bcc                        | 密送邮箱地址                             | 否       | null                     |
++| email.to                         | 接收方邮箱地址，多个地址用英文逗号分隔    | 是       | -                        |
++| email.cc                         | 抄送邮箱地址，多个地址用英文逗号分隔      | 否       | null                     |
++| email.bcc                        | 密送邮箱地址，多个地址用英文逗号分隔      | 否       | null                     |
+ | email.debug                      | 是否开启调试模式                         | 否       | false                    |
+ | email.connectTimeoutMilliseconds | 与邮件服务器建立连接的超时时间           | 否       | 3000 毫秒                |
+ | email.readTimeoutMilliseconds    | 每次读写邮件服务器数据的超时时间         | 否       | 5000 毫秒                |
+diff --git a/docs/content/user-manual/configuration/built-in-strategy/error-handler.en.md b/docs/content/user-manual/configuration/built-in-strategy/error-handler.en.md
+index 1222c6038..928e4c361 100644
+--- a/docs/content/user-manual/configuration/built-in-strategy/error-handler.en.md
++++ b/docs/content/user-manual/configuration/built-in-strategy/error-handler.en.md
+@@ -56,9 +56,9 @@ Configuration:
+ | email.useSsl                     | Whether to enable SSL encrypted transmission                           | No       | true                     |
+ | email.subject                    | Email Subject                                                          | No       | ElasticJob error message |
+ | email.from                       | Sender email address                                                   | Yes      | -                        |
+-| email.to                         | Recipient's email address                                              | Yes      | -                        |
+-| email.cc                         | Carbon copy email address                                              | No       | null                     |
+-| email.bcc                        | Blind carbon copy email address                                        | No       | null                     |
++| email.to                         | Recipient's email address, multiple addresses separated by commas      | Yes      | -                        |
++| email.cc                         | Carbon copy email address, multiple addresses separated by commas      | No       | null                     |
++| email.bcc                        | Blind carbon copy email address, multiple addresses separated by commas | No       | null                     |
+ | email.debug                      | Whether to enable debug mode                                           | No       | false                    |
+ | email.connectTimeoutMilliseconds | The timeout period for establishing a connection with the email server | No       | 3000 milliseconds        |
+ | email.readTimeoutMilliseconds    | The timeout period for each read from and write to the email server    | No       | 5000 milliseconds        |

@@ -1,40 +1,133 @@
-commit 8ea359ee138c4de9dd67e979294e7be2181f6fec
-Author: Sarthak Parulekar <148764141+sarthakdev143@users.noreply.github.com>
-Date:   Wed Dec 30 22:27:37 2026 +0530
+commit 8da2dc55dbf7d522de31da2595fa554458a3e013
+Author: 龙骑士k <37928252+dragonknightk@users.noreply.github.com>
+Date:   Thu Dec 31 16:50:29 2026 +0800
 
-    Support multiple cc and bcc recipients in email error handler (#2906)
+    Document JobOperateAPI disable and enable behavior and server state (#2935)
+    
+    * Document JobOperateAPI disable and enable behavior and server state
+    
+    Closes issue 2777
+    
+    Changes proposed in this pull request:
+    - Document in the English and Chinese operation API guides that server status is stored in `servers/<ip>` per job without changing `config`.
+    - Document the `null` parameter forms, argument checks when both are `null`, and server node creation when both are given.
+    - Document that running executions continue, updates schedule resharding for the next trigger, and `staticSharding` skips resharding without running disabled servers.
+    - Document how `JobConfiguration#disabled` overwrites `servers/<ip>` on startup or restart while a reconnect restores the node only when absent.
+    - Verify all documented behaviors against `JobOperateAPIImpl`, `ServerService`, startup setup, and sharding and reconnect listeners, with no code changes.
+    
+    Signed-off-by: DragonKnightK <37928252+dragonknightk@users.noreply.github.com>
+    
+    * Add release note for JobOperateAPI disable and enable docs
+    
+    Closes issue 2777
+    
+    Changes proposed in this pull request:
+    - Document in the English and Chinese operation API guides that server status is stored in `servers/<ip>` per job without changing `config`.
+    - Document the `null` parameter forms, argument checks when both are `null`, and server node creation when both are given.
+    - Document that running executions continue, updates schedule resharding for the next trigger, and `staticSharding` skips resharding without running disabled servers.
+    - Document how `JobConfiguration#disabled` overwrites `servers/<ip>` on startup or restart while a reconnect restores the node only when absent.
+    - Add a matching `Doc:` entry under `3.0.6-SNAPSHOT` bug fixes in `RELEASE-NOTES.md`.
+    - Verify all documented behaviors against `JobOperateAPIImpl`, `ServerService`, startup setup, and sharding and reconnect listeners, with no code changes.
+    
+    Signed-off-by: DragonKnightK <37928252+dragonknightk@users.noreply.github.com>
+    
+    ---------
+    
+    Signed-off-by: DragonKnightK <37928252+dragonknightk@users.noreply.github.com>
 
-diff --git a/docs/content/user-manual/configuration/built-in-strategy/error-handler.cn.md b/docs/content/user-manual/configuration/built-in-strategy/error-handler.cn.md
-index 8e9fdcfb0..bac3c2a7d 100644
---- a/docs/content/user-manual/configuration/built-in-strategy/error-handler.cn.md
-+++ b/docs/content/user-manual/configuration/built-in-strategy/error-handler.cn.md
-@@ -56,9 +56,9 @@ Maven 坐标：
- | email.useSsl                     | 是否启用 SSL 加密传输                    | 否       | true                     |
- | email.subject                    | 邮件主题                                 | 否       | ElasticJob error message |
- | email.from                       | 发送方邮箱地址                           | 是       | -                        |
--| email.to                         | 接收方邮箱地址                           | 是       | -                        |
--| email.cc                         | 抄送邮箱地址                             | 否       | null                     |
--| email.bcc                        | 密送邮箱地址                             | 否       | null                     |
-+| email.to                         | 接收方邮箱地址，多个地址用英文逗号分隔    | 是       | -                        |
-+| email.cc                         | 抄送邮箱地址，多个地址用英文逗号分隔      | 否       | null                     |
-+| email.bcc                        | 密送邮箱地址，多个地址用英文逗号分隔      | 否       | null                     |
- | email.debug                      | 是否开启调试模式                         | 否       | false                    |
- | email.connectTimeoutMilliseconds | 与邮件服务器建立连接的超时时间           | 否       | 3000 毫秒                |
- | email.readTimeoutMilliseconds    | 每次读写邮件服务器数据的超时时间         | 否       | 5000 毫秒                |
-diff --git a/docs/content/user-manual/configuration/built-in-strategy/error-handler.en.md b/docs/content/user-manual/configuration/built-in-strategy/error-handler.en.md
-index 1222c6038..928e4c361 100644
---- a/docs/content/user-manual/configuration/built-in-strategy/error-handler.en.md
-+++ b/docs/content/user-manual/configuration/built-in-strategy/error-handler.en.md
-@@ -56,9 +56,9 @@ Configuration:
- | email.useSsl                     | Whether to enable SSL encrypted transmission                           | No       | true                     |
- | email.subject                    | Email Subject                                                          | No       | ElasticJob error message |
- | email.from                       | Sender email address                                                   | Yes      | -                        |
--| email.to                         | Recipient's email address                                              | Yes      | -                        |
--| email.cc                         | Carbon copy email address                                              | No       | null                     |
--| email.bcc                        | Blind carbon copy email address                                        | No       | null                     |
-+| email.to                         | Recipient's email address, multiple addresses separated by commas      | Yes      | -                        |
-+| email.cc                         | Carbon copy email address, multiple addresses separated by commas      | No       | null                     |
-+| email.bcc                        | Blind carbon copy email address, multiple addresses separated by commas | No       | null                     |
- | email.debug                      | Whether to enable debug mode                                           | No       | false                    |
- | email.connectTimeoutMilliseconds | The timeout period for establishing a connection with the email server | No       | 3000 milliseconds        |
- | email.readTimeoutMilliseconds    | The timeout period for each read from and write to the email server    | No       | 5000 milliseconds        |
+diff --git a/docs/content/user-manual/usage/operation-api/_index.cn.md b/docs/content/user-manual/usage/operation-api/_index.cn.md
+index 68bfa0f49..51ad6fb3b 100644
+--- a/docs/content/user-manual/usage/operation-api/_index.cn.md
++++ b/docs/content/user-manual/usage/operation-api/_index.cn.md
+@@ -65,25 +65,35 @@ ElasticJob 提供了 Java API，可以通过直接对注册中心进行操作的
+ 
+ ### 禁用作业
+ 
+-禁用作业将会导致分布式的其他作业触发重新分片。
+-
+ 方法签名：`void disable(String jobName, String serverIp)`
+ 
+ * **Parameters:**
+-  * jobName — 作业名称
+-  * serverIp — 作业服务器 IP 地址
++  * jobName — 作业名称；为 `null` 时作用于所有包含该服务器 `servers/<ip>` 节点的作业
++  * serverIp — 作业服务器 IP 地址；为 `null` 时作用于 `jobName` 下的所有服务器
++
++向注册中心中每个目标作业的 `servers/<ip>` 节点写入 `DISABLED`。该方法不会修改 `config` 节点，因此注册中心中保存的作业配置里的 `disabled` 字段保持不变（例如仍为 `false`）。
++
++`jobName` 和 `serverIp` 至少需要指定一个，两者同时为 `null` 会抛出 `IllegalArgumentException`。如果指定了作业名称而该作业不存在，将抛出 `IllegalArgumentException`，且不会写入任何数据。当作业已存在且同时指定了 `jobName` 和 `serverIp` 时，若 `servers/<ip>` 节点尚不存在则会创建该节点。
++
++正在运行中的作业执行不会被中断。更新 `servers/<ip>` 节点会标记作业在下一次触发时重新分片，被禁用的服务器在下一次分片中不会获得任何分片项。如果启用了 `staticSharding` 且作业已经完成分片，更新 `servers/<ip>` 不会触发重新分片，但被禁用的服务器在后续触发时同样不会获得任何分片项。
+ 
+-如果指定了作业名称而该作业不存在，将抛出 `IllegalArgumentException`，且不会写入任何数据。
++`JobConfiguration#disabled` 控制的是实例启动时写入 `servers/<ip>` 的初始状态，而非运行时的禁用操作。作业实例启动或重启时，会按照生效的 `JobConfiguration#disabled`（来自注册中心保存的 `config` 节点，或在 `config` 尚不存在或 `overwrite` 为 `true` 时来自本地配置）将 `servers/<ip>` 覆写为 `DISABLED` 或 `ENABLED`。因此，通过该 API 禁用的服务器在以生效的 `disabled=false` 重启进程后会重新变为启用状态。运行中的实例与注册中心重新连接时，如果 `servers/<ip>` 节点仍然存在则保持原状态不变，仅在节点不存在时（例如断连期间被其他实例当作离线服务器清理后）才按注册中心保存的 `JobConfiguration#disabled` 恢复该节点。
+ 
+ ### 启用作业
+ 
+ 方法签名：`void enable(String jobName, String serverIp)`
+ 
+ * **Parameters:**
+-  * jobName — 作业名称
+-  * serverIp — 作业服务器 IP 地址
++  * jobName — 作业名称；为 `null` 时作用于所有包含该服务器 `servers/<ip>` 节点的作业
++  * serverIp — 作业服务器 IP 地址；为 `null` 时作用于 `jobName` 下的所有服务器
++
++向注册中心中每个目标作业的 `servers/<ip>` 节点写入 `ENABLED`。该方法不会修改 `config` 节点，因此注册中心中保存的作业配置里的 `disabled` 字段保持不变。
++
++`jobName` 和 `serverIp` 至少需要指定一个，两者同时为 `null` 会抛出 `IllegalArgumentException`。如果指定了作业名称而该作业不存在，将抛出 `IllegalArgumentException`，且不会写入任何数据。当作业已存在且同时指定了 `jobName` 和 `serverIp` 时，若 `servers/<ip>` 节点尚不存在则会创建该节点。
++
++正在运行中的作业执行不会被中断。更新 `servers/<ip>` 节点会标记作业在下一次触发时重新分片，重新启用的服务器在下一次分片中可以再次获得分片项。如果启用了 `staticSharding` 且作业已经完成分片，更新 `servers/<ip>` 不会触发重新分片，重新启用的服务器会恢复执行仍分配给它的分片项。
+ 
+-如果指定了作业名称而该作业不存在，将抛出 `IllegalArgumentException`，且不会写入任何数据。
++启动、重启和重连时遵循与 `disable` 相同的 `JobConfiguration#disabled` 规则。重启进程会按生效的 `JobConfiguration#disabled` 覆写 `servers/<ip>`，因此通过该 API 启用的服务器若以生效的 `disabled=true` 重启，会重新变为禁用状态。与注册中心重连时，若 `servers/<ip>` 节点仍然存在则保持原状态不变，仅在节点不存在时才按注册中心保存的 `JobConfiguration#disabled` 写入。
+ 
+ ### 停止调度作业
+ 
+diff --git a/docs/content/user-manual/usage/operation-api/_index.en.md b/docs/content/user-manual/usage/operation-api/_index.en.md
+index 1898a8a99..6e705cb61 100644
+--- a/docs/content/user-manual/usage/operation-api/_index.en.md
++++ b/docs/content/user-manual/usage/operation-api/_index.en.md
+@@ -65,25 +65,35 @@ Method signature: `void trigger(String jobName)`
+ 
+ ### Disable job
+ 
+-Disabling a job will cause other distributed jobs to trigger resharding.
+-
+ Method signature: `void disable(String jobName, String serverIp)`
+ 
+ * **Parameters:**
+-  * jobName — Job name
+-  * serverIp — job server IP address
++  * jobName — Job name, or `null` to address `serverIp` in every job that has a `servers/<ip>` node for it
++  * serverIp — Job server IP address, or `null` to address every server of `jobName`
++
++Writes `DISABLED` to the `servers/<ip>` node of each target job in the registry center. It does not modify the `config` node, so `disabled` in the stored job configuration stays unchanged (for example, `false`).
++
++At least one of `jobName` and `serverIp` must be non-null; passing `null` for both throws `IllegalArgumentException`. An `IllegalArgumentException` is thrown, and nothing is written, if a job name is given and the job does not exist. When both `jobName` and `serverIp` are given for an existing job, `servers/<ip>` is created if it does not exist yet.
++
++Running executions are not interrupted. Updating `servers/<ip>` marks the job for resharding at the next trigger, and the disabled server receives no sharding items at the next sharding. If `staticSharding` is enabled and the job has already been sharded, updating `servers/<ip>` does not trigger resharding, though the disabled server still receives no sharding items on subsequent triggers.
+ 
+-An `IllegalArgumentException` is thrown, and nothing is written, if a job name is given and the job does not exist.
++`JobConfiguration#disabled` controls what a starting instance writes to `servers/<ip>`, rather than runtime disabling. When a job instance starts or restarts, it overwrites its `servers/<ip>` node with `DISABLED` or `ENABLED` according to the effective `JobConfiguration#disabled` (read from the stored `config` node, or from the local configuration when `config` does not exist yet or `overwrite` is `true`). As a result, a server disabled through this API is enabled again when its process restarts with effective `disabled=false`. When a running instance reconnects to the registry center, it keeps an existing `servers/<ip>` node unchanged and writes the status from the stored `JobConfiguration#disabled` only if the node is absent, for example because another instance removed it as an offline server during the disconnection.
+ 
+ ### Enable job
+ 
+ Method signature: `void enable(String jobName, String serverIp)`
+ 
+ * **Parameters:**
+-  * jobName — Job name
+-  * serverIp — job server IP address
++  * jobName — Job name, or `null` to address `serverIp` in every job that has a `servers/<ip>` node for it
++  * serverIp — Job server IP address, or `null` to address every server of `jobName`
++
++Writes `ENABLED` to the `servers/<ip>` node of each target job in the registry center. It does not modify the `config` node, so `disabled` in the stored job configuration stays unchanged.
++
++At least one of `jobName` and `serverIp` must be non-null; passing `null` for both throws `IllegalArgumentException`. An `IllegalArgumentException` is thrown, and nothing is written, if a job name is given and the job does not exist. When both `jobName` and `serverIp` are given for an existing job, `servers/<ip>` is created if it does not exist yet.
++
++Running executions are not interrupted. Updating `servers/<ip>` marks the job for resharding at the next trigger, so the enabled server can receive sharding items again at the next sharding. If `staticSharding` is enabled and the job has already been sharded, updating `servers/<ip>` does not trigger resharding, and the enabled server resumes any sharding items still assigned to it.
+ 
+-An `IllegalArgumentException` is thrown, and nothing is written, if a job name is given and the job does not exist.
++Startup, restart, and reconnect follow the same `JobConfiguration#disabled` rules as `disable`. Restarting the process overwrites `servers/<ip>` from the effective `JobConfiguration#disabled`, so a server enabled through this API is disabled again if it restarts with effective `disabled=true`. Reconnecting to the registry center keeps an existing `servers/<ip>` node unchanged and writes the status from the stored `JobConfiguration#disabled` only if the node is absent.
+ 
+ ### Shutdown scheduling job
+ 

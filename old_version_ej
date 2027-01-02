@@ -1,133 +1,72 @@
-commit 8da2dc55dbf7d522de31da2595fa554458a3e013
-Author: 龙骑士k <37928252+dragonknightk@users.noreply.github.com>
-Date:   Thu Dec 31 16:50:29 2026 +0800
+commit ba6b244afe2cf0c37cef53c52c615d49f9612aef
+Author: Om Khalane <om.khalane.dev@gmail.com>
+Date:   Fri Jan 1 22:04:14 2027 +0530
 
-    Document JobOperateAPI disable and enable behavior and server state (#2935)
+    Fix PostgreSQL SQL_ASCII tracing text truncation (#2997)
     
-    * Document JobOperateAPI disable and enable behavior and server state
+    * Fix PostgreSQL SQL_ASCII tracing text truncation
     
-    Closes issue 2777
-    
-    Changes proposed in this pull request:
-    - Document in the English and Chinese operation API guides that server status is stored in `servers/<ip>` per job without changing `config`.
-    - Document the `null` parameter forms, argument checks when both are `null`, and server node creation when both are given.
-    - Document that running executions continue, updates schedule resharding for the next trigger, and `staticSharding` skips resharding without running disabled servers.
-    - Document how `JobConfiguration#disabled` overwrites `servers/<ip>` on startup or restart while a reconnect restores the node only when absent.
-    - Verify all documented behaviors against `JobOperateAPIImpl`, `ServerService`, startup setup, and sharding and reconnect listeners, with no code changes.
-    
-    Signed-off-by: DragonKnightK <37928252+dragonknightk@users.noreply.github.com>
-    
-    * Add release note for JobOperateAPI disable and enable docs
-    
-    Closes issue 2777
-    
-    Changes proposed in this pull request:
-    - Document in the English and Chinese operation API guides that server status is stored in `servers/<ip>` per job without changing `config`.
-    - Document the `null` parameter forms, argument checks when both are `null`, and server node creation when both are given.
-    - Document that running executions continue, updates schedule resharding for the next trigger, and `staticSharding` skips resharding without running disabled servers.
-    - Document how `JobConfiguration#disabled` overwrites `servers/<ip>` on startup or restart while a reconnect restores the node only when absent.
-    - Add a matching `Doc:` entry under `3.0.6-SNAPSHOT` bug fixes in `RELEASE-NOTES.md`.
-    - Verify all documented behaviors against `JobOperateAPIImpl`, `ServerService`, startup setup, and sharding and reconnect listeners, with no code changes.
-    
-    Signed-off-by: DragonKnightK <37928252+dragonknightk@users.noreply.github.com>
-    
-    ---------
-    
-    Signed-off-by: DragonKnightK <37928252+dragonknightk@users.noreply.github.com>
+    * Correct PostgreSQL failure tracing regression verification
 
-diff --git a/docs/content/user-manual/usage/operation-api/_index.cn.md b/docs/content/user-manual/usage/operation-api/_index.cn.md
-index 68bfa0f49..51ad6fb3b 100644
---- a/docs/content/user-manual/usage/operation-api/_index.cn.md
-+++ b/docs/content/user-manual/usage/operation-api/_index.cn.md
-@@ -65,25 +65,35 @@ ElasticJob 提供了 Java API，可以通过直接对注册中心进行操作的
+diff --git a/docs/content/user-manual/usage/tracing/table-structure.cn.md b/docs/content/user-manual/usage/tracing/table-structure.cn.md
+index fe6e2729e..a6b7576ed 100644
+--- a/docs/content/user-manual/usage/tracing/table-structure.cn.md
++++ b/docs/content/user-manual/usage/tracing/table-structure.cn.md
+@@ -23,7 +23,7 @@ chapter = true
+ | ip               | VARCHAR(50)   | 是    | 主机IP                                         |
+ | sharding_item    | INT           | 是    | 分片项                                          |
+ | execution_source | VARCHAR(20)   | 是    | 作业执行来源。可选值为NORMAL_TRIGGER, MISFIRE, FAILOVER |
+-| failure_cause    | VARCHAR(4000) | 否    | 执行失败原因，超过 4000 个字符（Oracle、DB2、SQL Server 和 GaussDB 上为 4000 字节的 UTF-8 编码）的部分会被截断                    |
++| failure_cause    | VARCHAR(4000) | 否    | 执行失败原因，超过 4000 个字符（Oracle、DB2、SQL Server、GaussDB 和服务器编码为 `SQL_ASCII` 的 PostgreSQL 上为 4000 字节的 UTF-8 编码）的部分会被截断                    |
+ | is_success       | INT           | 是    | 是否执行成功                                       |
+ | start_time       | TIMESTAMP     | 否    | 作业开始执行时间                                     |
+ | complete_time    | TIMESTAMP     | 否    | 作业结束执行时间                                     |
+@@ -46,7 +46,7 @@ JOB_EXECUTION_LOG 记录作业每次执行时每个分片项的执行历史。
+ | execution_type   | VARCHAR(20)   | 是    | 任务执行类型，可选值为READY, FAILOVER                                                 |
+ | sharding_item    | VARCHAR(100)  | 是    | 分片项集合，格式见下文，没有分片项时为 `[]`                                                                |
+ | state            | VARCHAR(20)   | 是    | 任务执行状态，ElasticJob 写入的值为TASK_STAGING, TASK_RUNNING, TASK_FINISHED, TASK_ERROR |
+-| message          | VARCHAR(4000) | 否    | 相关信息，超过 4000 个字符（Oracle、DB2、SQL Server 和 GaussDB 上为 4000 字节的 UTF-8 编码）的部分会被截断                                                    |
++| message          | VARCHAR(4000) | 否    | 相关信息，超过 4000 个字符（Oracle、DB2、SQL Server、GaussDB 和服务器编码为 `SQL_ASCII` 的 PostgreSQL 上为 4000 字节的 UTF-8 编码）的部分会被截断                                                    |
+ | creation_time    | TIMESTAMP     | 否    | 记录创建时间                                                                     |
  
- ### 禁用作业
+ JOB_STATUS_TRACE_LOG 记录作业状态变更痕迹表。
+@@ -64,7 +64,7 @@ JOB_STATUS_TRACE_LOG 的 sharding_item 字段使用相同的分片项格式。
+ 内置分片策略分配给每个作业实例的分片项是一段连续区间，至多再加 1 个余数分片项，因此 task_id 和 sharding_item 的长度基本不随分片总数增长。
+ 旧版本写入的记录会列出每个分片项，例如 task_id 中的 `0,1,2` 和 sharding_item 中的 `[0, 1, 2]`。
  
--禁用作业将会导致分布式的其他作业触发重新分片。
--
- 方法签名：`void disable(String jobName, String serverIp)`
+-Oracle、DB2、SQL Server 和 GaussDB（PG 兼容模式除外）按字节计算 `VARCHAR` 的长度。job_name 不会被截断，超过 100 字节时（例如 UTF-8 编码下超过 33 个汉字），事件追踪数据写入失败，请缩短作业名称或加宽该字段。
++Oracle、DB2、SQL Server、GaussDB（PG 兼容模式除外）和服务器编码为 `SQL_ASCII` 的 PostgreSQL 按字节计算 `VARCHAR` 的长度。job_name 不会被截断，超过 100 字节时（例如 UTF-8 编码下超过 33 个汉字），事件追踪数据写入失败，请缩短作业名称或加宽该字段。
  
- * **Parameters:**
--  * jobName — 作业名称
--  * serverIp — 作业服务器 IP 地址
-+  * jobName — 作业名称；为 `null` 时作用于所有包含该服务器 `servers/<ip>` 节点的作业
-+  * serverIp — 作业服务器 IP 地址；为 `null` 时作用于 `jobName` 下的所有服务器
-+
-+向注册中心中每个目标作业的 `servers/<ip>` 节点写入 `DISABLED`。该方法不会修改 `config` 节点，因此注册中心中保存的作业配置里的 `disabled` 字段保持不变（例如仍为 `false`）。
-+
-+`jobName` 和 `serverIp` 至少需要指定一个，两者同时为 `null` 会抛出 `IllegalArgumentException`。如果指定了作业名称而该作业不存在，将抛出 `IllegalArgumentException`，且不会写入任何数据。当作业已存在且同时指定了 `jobName` 和 `serverIp` 时，若 `servers/<ip>` 节点尚不存在则会创建该节点。
-+
-+正在运行中的作业执行不会被中断。更新 `servers/<ip>` 节点会标记作业在下一次触发时重新分片，被禁用的服务器在下一次分片中不会获得任何分片项。如果启用了 `staticSharding` 且作业已经完成分片，更新 `servers/<ip>` 不会触发重新分片，但被禁用的服务器在后续触发时同样不会获得任何分片项。
+ 如果自定义分片策略给作业实例分配了大量不连续的分片项，task_id 和 sharding_item 仍可能超出上述字段长度，导致事件追踪数据写入失败。
+ 由于已有的表不会被修改，此时需要手动加宽相关字段，例如 MySQL：
+diff --git a/docs/content/user-manual/usage/tracing/table-structure.en.md b/docs/content/user-manual/usage/tracing/table-structure.en.md
+index 591c3363e..30de696e5 100644
+--- a/docs/content/user-manual/usage/tracing/table-structure.en.md
++++ b/docs/content/user-manual/usage/tracing/table-structure.en.md
+@@ -23,7 +23,7 @@ In MySQL, both tables use the auto increment column `auto_id` as the primary key
+ | ip               | VARCHAR(50)   | Yes      | IP                                                                                      |
+ | sharding_item    | INT           | Yes      | Sharding item                                                                           |
+ | execution_source | VARCHAR(20)   | Yes      | Source of job execution. The value options are `NORMAL_TRIGGER`, `MISFIRE`, `FAILOVER`. |
+-| failure_cause    | VARCHAR(4000) | No       | The reason for execution failure, truncated to 4000 characters, or to 4000 bytes of UTF-8 on Oracle, DB2, SQL Server and GaussDB.                         |
++| failure_cause    | VARCHAR(4000) | No       | The reason for execution failure, truncated to 4000 characters, or to 4000 bytes of UTF-8 on Oracle, DB2, SQL Server, GaussDB and PostgreSQL with `SQL_ASCII` server encoding.                         |
+ | is_success       | INT           | Yes      | Execute successfully or not                                                             |
+ | start_time       | TIMESTAMP     | No       | Job start time                                                                          |
+ | complete_time    | TIMESTAMP     | No       | Job end time                                                                            |
+@@ -46,7 +46,7 @@ There are two steps:
+ | execution_type   | VARCHAR(20)   | Yes      | Type of job execution, the value options are `READY`, `FAILOVER`.                                              |
+ | sharding_item    | VARCHAR(100)  | Yes      | Collection of sharding items, see below for the format, `[]` if there is none.                                                        |
+ | state            | VARCHAR(20)   | Yes      | State of job execution, the values written by ElasticJob are `TASK_STAGING`, `TASK_RUNNING`, `TASK_FINISHED`, `TASK_ERROR`. |
+-| message          | VARCHAR(4000) | No       | Message, truncated to 4000 characters, or to 4000 bytes of UTF-8 on Oracle, DB2, SQL Server and GaussDB.                                                                         |
++| message          | VARCHAR(4000) | No       | Message, truncated to 4000 characters, or to 4000 bytes of UTF-8 on Oracle, DB2, SQL Server, GaussDB and PostgreSQL with `SQL_ASCII` server encoding.                                                                         |
+ | creation_time    | TIMESTAMP     | No       | Create time                                                                                                    |
  
--如果指定了作业名称而该作业不存在，将抛出 `IllegalArgumentException`，且不会写入任何数据。
-+`JobConfiguration#disabled` 控制的是实例启动时写入 `servers/<ip>` 的初始状态，而非运行时的禁用操作。作业实例启动或重启时，会按照生效的 `JobConfiguration#disabled`（来自注册中心保存的 `config` 节点，或在 `config` 尚不存在或 `overwrite` 为 `true` 时来自本地配置）将 `servers/<ip>` 覆写为 `DISABLED` 或 `ENABLED`。因此，通过该 API 禁用的服务器在以生效的 `disabled=false` 重启进程后会重新变为启用状态。运行中的实例与注册中心重新连接时，如果 `servers/<ip>` 节点仍然存在则保持原状态不变，仅在节点不存在时（例如断连期间被其他实例当作离线服务器清理后）才按注册中心保存的 `JobConfiguration#disabled` 恢复该节点。
+ `JOB_STATUS_TRACE_LOG` record the job status changes.
+@@ -64,7 +64,7 @@ For example, sharding items `0, 1, 2, 3, 5, 7, 8, 9` are written as `0-3,5,7-9`,
+ The built-in sharding strategies assign each job instance a consecutive range of sharding items plus at most one remaining sharding item, so the length of `task_id` and `sharding_item` hardly grows with the sharding total count.
+ Records written by earlier versions list every sharding item, for example `0,1,2` in `task_id` and `[0, 1, 2]` in `sharding_item`.
  
- ### 启用作业
+-Oracle, DB2, SQL Server and GaussDB (except in PG compatibility mode) count the length of `VARCHAR` in bytes. `job_name` is not truncated, so writing the tracing data fails if it is longer than 100 bytes, such as more than 33 Chinese characters in UTF-8. Shorten the job name or widen the column.
++Oracle, DB2, SQL Server, GaussDB (except in PG compatibility mode) and PostgreSQL with `SQL_ASCII` server encoding count the length of `VARCHAR` in bytes. `job_name` is not truncated, so writing the tracing data fails if it is longer than 100 bytes, such as more than 33 Chinese characters in UTF-8. Shorten the job name or widen the column.
  
- 方法签名：`void enable(String jobName, String serverIp)`
- 
- * **Parameters:**
--  * jobName — 作业名称
--  * serverIp — 作业服务器 IP 地址
-+  * jobName — 作业名称；为 `null` 时作用于所有包含该服务器 `servers/<ip>` 节点的作业
-+  * serverIp — 作业服务器 IP 地址；为 `null` 时作用于 `jobName` 下的所有服务器
-+
-+向注册中心中每个目标作业的 `servers/<ip>` 节点写入 `ENABLED`。该方法不会修改 `config` 节点，因此注册中心中保存的作业配置里的 `disabled` 字段保持不变。
-+
-+`jobName` 和 `serverIp` 至少需要指定一个，两者同时为 `null` 会抛出 `IllegalArgumentException`。如果指定了作业名称而该作业不存在，将抛出 `IllegalArgumentException`，且不会写入任何数据。当作业已存在且同时指定了 `jobName` 和 `serverIp` 时，若 `servers/<ip>` 节点尚不存在则会创建该节点。
-+
-+正在运行中的作业执行不会被中断。更新 `servers/<ip>` 节点会标记作业在下一次触发时重新分片，重新启用的服务器在下一次分片中可以再次获得分片项。如果启用了 `staticSharding` 且作业已经完成分片，更新 `servers/<ip>` 不会触发重新分片，重新启用的服务器会恢复执行仍分配给它的分片项。
- 
--如果指定了作业名称而该作业不存在，将抛出 `IllegalArgumentException`，且不会写入任何数据。
-+启动、重启和重连时遵循与 `disable` 相同的 `JobConfiguration#disabled` 规则。重启进程会按生效的 `JobConfiguration#disabled` 覆写 `servers/<ip>`，因此通过该 API 启用的服务器若以生效的 `disabled=true` 重启，会重新变为禁用状态。与注册中心重连时，若 `servers/<ip>` 节点仍然存在则保持原状态不变，仅在节点不存在时才按注册中心保存的 `JobConfiguration#disabled` 写入。
- 
- ### 停止调度作业
- 
-diff --git a/docs/content/user-manual/usage/operation-api/_index.en.md b/docs/content/user-manual/usage/operation-api/_index.en.md
-index 1898a8a99..6e705cb61 100644
---- a/docs/content/user-manual/usage/operation-api/_index.en.md
-+++ b/docs/content/user-manual/usage/operation-api/_index.en.md
-@@ -65,25 +65,35 @@ Method signature: `void trigger(String jobName)`
- 
- ### Disable job
- 
--Disabling a job will cause other distributed jobs to trigger resharding.
--
- Method signature: `void disable(String jobName, String serverIp)`
- 
- * **Parameters:**
--  * jobName — Job name
--  * serverIp — job server IP address
-+  * jobName — Job name, or `null` to address `serverIp` in every job that has a `servers/<ip>` node for it
-+  * serverIp — Job server IP address, or `null` to address every server of `jobName`
-+
-+Writes `DISABLED` to the `servers/<ip>` node of each target job in the registry center. It does not modify the `config` node, so `disabled` in the stored job configuration stays unchanged (for example, `false`).
-+
-+At least one of `jobName` and `serverIp` must be non-null; passing `null` for both throws `IllegalArgumentException`. An `IllegalArgumentException` is thrown, and nothing is written, if a job name is given and the job does not exist. When both `jobName` and `serverIp` are given for an existing job, `servers/<ip>` is created if it does not exist yet.
-+
-+Running executions are not interrupted. Updating `servers/<ip>` marks the job for resharding at the next trigger, and the disabled server receives no sharding items at the next sharding. If `staticSharding` is enabled and the job has already been sharded, updating `servers/<ip>` does not trigger resharding, though the disabled server still receives no sharding items on subsequent triggers.
- 
--An `IllegalArgumentException` is thrown, and nothing is written, if a job name is given and the job does not exist.
-+`JobConfiguration#disabled` controls what a starting instance writes to `servers/<ip>`, rather than runtime disabling. When a job instance starts or restarts, it overwrites its `servers/<ip>` node with `DISABLED` or `ENABLED` according to the effective `JobConfiguration#disabled` (read from the stored `config` node, or from the local configuration when `config` does not exist yet or `overwrite` is `true`). As a result, a server disabled through this API is enabled again when its process restarts with effective `disabled=false`. When a running instance reconnects to the registry center, it keeps an existing `servers/<ip>` node unchanged and writes the status from the stored `JobConfiguration#disabled` only if the node is absent, for example because another instance removed it as an offline server during the disconnection.
- 
- ### Enable job
- 
- Method signature: `void enable(String jobName, String serverIp)`
- 
- * **Parameters:**
--  * jobName — Job name
--  * serverIp — job server IP address
-+  * jobName — Job name, or `null` to address `serverIp` in every job that has a `servers/<ip>` node for it
-+  * serverIp — Job server IP address, or `null` to address every server of `jobName`
-+
-+Writes `ENABLED` to the `servers/<ip>` node of each target job in the registry center. It does not modify the `config` node, so `disabled` in the stored job configuration stays unchanged.
-+
-+At least one of `jobName` and `serverIp` must be non-null; passing `null` for both throws `IllegalArgumentException`. An `IllegalArgumentException` is thrown, and nothing is written, if a job name is given and the job does not exist. When both `jobName` and `serverIp` are given for an existing job, `servers/<ip>` is created if it does not exist yet.
-+
-+Running executions are not interrupted. Updating `servers/<ip>` marks the job for resharding at the next trigger, so the enabled server can receive sharding items again at the next sharding. If `staticSharding` is enabled and the job has already been sharded, updating `servers/<ip>` does not trigger resharding, and the enabled server resumes any sharding items still assigned to it.
- 
--An `IllegalArgumentException` is thrown, and nothing is written, if a job name is given and the job does not exist.
-+Startup, restart, and reconnect follow the same `JobConfiguration#disabled` rules as `disable`. Restarting the process overwrites `servers/<ip>` from the effective `JobConfiguration#disabled`, so a server enabled through this API is disabled again if it restarts with effective `disabled=true`. Reconnecting to the registry center keeps an existing `servers/<ip>` node unchanged and writes the status from the stored `JobConfiguration#disabled` only if the node is absent.
- 
- ### Shutdown scheduling job
- 
+ If a custom sharding strategy assigns many non-consecutive sharding items to a job instance, `task_id` and `sharding_item` may still exceed the column lengths above, and writing the tracing data will fail.
+ Since existing tables are never altered, the related columns need to be widened manually, for example in MySQL:
